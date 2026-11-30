@@ -25,6 +25,14 @@
 | **世界模型**（`configs/`、`models/`、`trainer/`、`scripts/`） | DreamerV2 范式的算法层世界模型 | 世界模型能否提升长程预测与样本效率？哪些组件真正有用？ | `scripts/train_world_model.py`、`scripts/eval_world_model.py` |
 | **VLA 微调**（`vla/`、`vla_finetune/`、`src/vla_finetune/`） | 基于 OpenVLA-7B 的轻量化 LoRA / QLoRA 方案 | 视觉-语言-动作模型的语言条件化、泛化与跨任务少样本适配是否成立？ | `vla_finetune/README.md`（工程门面）、`vla_finetune/run.py`（一键启动） |
 
+### 差异化亮点：语言条件化世界模型
+
+在世界模型主线之上新增创新子模块：把自然语言指令作为条件信号注入 RSSM 动力学，
+使模型在**同一初始状态 + 相同动作**下对不同指令给出可分辨的预测轨迹。
+冻结视觉主干、仅微调动力学与语言投影，`lang_dim=0` 时完全兼容原检查点。
+受控实验结论诚实：机制对指令有响应，但当前单一任务构造标注下预测质量未提升基线。
+完整说明、图表与演示见 `language_conditioned_wm/README.md`。
+
 两个模块共用 PushCube 场景、离线轨迹来源与闭环成功判据（方块中心距目标 < 0.03 m），
 但评估口径严格区分：世界模型关注图像 / 隐空间预测指标，VLA 关注闭环任务成功率，
 不可混比。VLA 模块的完整复现流程、量化结果与演示素材见
@@ -46,6 +54,7 @@
 | 想象层学习链路成立，但真实迁移尚未打通 | 想象策略探针回报 **-0.04 → +0.85**；真实环境 20 回合成功率 **0%**、平均奖励 **-2.485** |
 | 样本效率结论需谨慎 | 纯视觉 PPO 与世界模型在 10/30/50/100% 数据量下真实成功率**全部为 0%**，`sample_saving_factor = None`（无统计意义）；但 PPO 60 万步（奖励 -0.52 / 距离 0.093）优于 200 万步（-2.49 / 0.20），揭示训练后期策略坍缩 |
 | 想象步长与奖励头有明确最优区间 | H=10 探针回报 **+0.433** 最优，H=20 退化到 +0.311；有奖励头 **+0.433** vs 无奖励头 **+0.153** |
+| 语言条件注入机制可用，但未提升预测质量 | 同数据/seed/轮次受控对比：指令差异度 0→**0.000136**（基线恒为 0）；但 10 步 MSE **0.01266→0.01612**、SSIM **0.9189→0.8820**，条件组略逊基线 |
 
 ### 结论边界说明
 
@@ -475,6 +484,11 @@ $VLA scripts/plot_sample_efficiency.py && $VLA scripts/plot_ablation.py
 | `demos/evaluation/training_curves_full.png` | 全量训练损失与周期性 SSIM@20 曲线 |
 | `results/vla_demo/` | **VLA 演示**：6 段真实闭环 rollout（基础指令 / 3 种表述 / 位置泛化），均附 meta |
 | `results/vla_report_charts/` | VLA 实验中文图表（训练 loss 曲线 / 秩消融 / 成功率总览） |
+| `results/lang_demo/instruction_switch.mp4` | **语言条件化演示**：同一初始画面 + 相同动作，切换四种指令的 10 步预测，附放大差异图 |
+| `results/lang_demo/instruction_keyframes.png` | 指令切换关键帧（第 3 / 6 / 10 步） |
+| `results/lang_demo/typical_case_1..3.png` | 三组典型可视化样例（真实未来 / 四指令预测 / 差异放大） |
+| `results/lang_demo/metrics_comparison.png` | 受控量化对比柱状图 + 多步误差 / SSIM 折线图 |
+| `results/lang_demo/conditioning_pairs.png` | 三组指令对差异度与语言投影相似度 |
 
 可用 `$VLA scripts/visualize_predictions.py` 重新生成世界模型素材；
 VLA 演示用 `$VLA vla/eval/record_demo_suite.py`，图表用
@@ -525,6 +539,7 @@ VLA 演示用 `$VLA vla/eval/record_demo_suite.py`，图表用
 - `embodied-policy-zoo`：BC / ACT / PPO / IQL / DT 策略库，提供样本效率对比与泛化基准
 - `embodied-portfolio`：项目主页与面试素材入口
 - `docs/`：DreamerV2 核心理论、RSSM 原理、评估体系、数据扩充、消融与泛化、样本效率等中文文档
+- `language_conditioned_wm/README.md`：语言条件化世界模型子模块（创新点 / 实现 / 量化结果 / 演示素材）
 
 
 ## 代码质量与测试
