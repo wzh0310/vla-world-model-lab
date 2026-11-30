@@ -23,16 +23,18 @@ import json
 import os
 
 import numpy as np
-
 from lerobot.datasets.lerobot_dataset import LeRobotDataset
 
 FEATURES = {
     "observation.images.main": {
-        "dtype": "image", "shape": (224, 224, 3),
+        "dtype": "image",
+        "shape": (224, 224, 3),
         "names": ["height", "width", "channel"],
     },
     "observation.language_instruction": {
-        "dtype": "string", "shape": (1,), "names": None,
+        "dtype": "string",
+        "shape": (1,),
+        "names": None,
     },
     "action": {"dtype": "float32", "shape": (4,), "names": None},
 }
@@ -57,11 +59,16 @@ def convert_split(split_name, npz_path, out_root, fps=50):
     root = os.path.join(out_root, split_name)
     if os.path.exists(root):
         import shutil
+
         shutil.rmtree(root)
 
     ds = LeRobotDataset.create(
-        repo_id=repo_id, fps=fps, features=FEATURES,
-        root=root, robot_type="panda", use_videos=False,
+        repo_id=repo_id,
+        fps=fps,
+        features=FEATURES,
+        root=root,
+        robot_type="panda",
+        use_videos=False,
     )
 
     unique_eps = sorted(set(int(e) for e in ep_ids))
@@ -97,19 +104,28 @@ def convert_split(split_name, npz_path, out_root, fps=50):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--src", default="/data/wzh/robot/datasets/vla_pushcube_25/preprocessed")
+    ap.add_argument(
+        "--src", default="/data/wzh/robot/datasets/vla_pushcube_25/preprocessed"
+    )
     ap.add_argument("--out", default="/data/wzh/robot/datasets/vla_pushcube_25/lerobot")
     args = ap.parse_args()
 
     os.makedirs(args.out, exist_ok=True)
-    summary = {"format": "lerobot_v0.7.0", "use_videos": False,
-               "action_dim": 4, "image_size": 224, "splits": []}
+    summary = {
+        "format": "lerobot_v0.7.0",
+        "use_videos": False,
+        "action_dim": 4,
+        "image_size": 224,
+        "splits": [],
+    }
     for split in ("train", "val"):
         npz = os.path.join(args.src, f"{split}.npz")
         info = convert_split(split, npz, args.out)
         summary["splits"].append(info)
 
-    with open(os.path.join(args.out, "conversion_summary.json"), "w", encoding="utf-8") as f:
+    with open(
+        os.path.join(args.out, "conversion_summary.json"), "w", encoding="utf-8"
+    ) as f:
         json.dump(summary, f, ensure_ascii=False, indent=2)
     print("[完成] conversion_summary.json 已保存")
 

@@ -11,6 +11,7 @@
   python scripts/verify_targets.py --ckpt outputs/wm_mixtrain/checkpoints/wm_best.pt \
       --data outputs/data/wm_dataset/test.h5
 """
+
 import argparse
 import json
 import os
@@ -29,12 +30,20 @@ from trainer.metrics import psnr_metric, reward_mae, ssim_metric  # noqa: E402
 
 def parse_args():
     ap = argparse.ArgumentParser(description="世界模型达标验证")
-    ap.add_argument("--ckpt", default=os.path.join(ROOT, "outputs/wm_mixtrain/checkpoints/wm_best.pt"))
-    ap.add_argument("--data", default=os.path.join(ROOT, "outputs/data/wm_dataset/test.h5"))
+    ap.add_argument(
+        "--ckpt",
+        default=os.path.join(ROOT, "outputs/wm_mixtrain/checkpoints/wm_best.pt"),
+    )
+    ap.add_argument(
+        "--data", default=os.path.join(ROOT, "outputs/data/wm_dataset/test.h5")
+    )
     ap.add_argument("--steps", type=int, default=20)
     ap.add_argument("--n-traj", type=int, default=10, help="测试轨迹数（不足则取全部）")
     ap.add_argument("--seed", type=int, default=1234)
-    ap.add_argument("--out-json", default=os.path.join(ROOT, "outputs/wm_mixtrain/verify_report.json"))
+    ap.add_argument(
+        "--out-json",
+        default=os.path.join(ROOT, "outputs/wm_mixtrain/verify_report.json"),
+    )
     ap.add_argument("--reward-threshold", type=float, default=0.5)
     ap.add_argument("--ssim-threshold", type=float, default=0.6)
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
@@ -57,12 +66,24 @@ def load_episodes(data, n_traj, steps, seed):
             if imgs.shape[0] < steps + 1:
                 continue
             start = int(rng.integers(0, imgs.shape[0] - steps))
-            raw = torch.as_tensor(imgs[start:start + steps + 1]).permute(0, 3, 1, 2).float()
-            small = F.interpolate(raw, size=(64, 64), mode="bilinear", align_corners=False)
+            raw = (
+                torch.as_tensor(imgs[start : start + steps + 1])
+                .permute(0, 3, 1, 2)
+                .float()
+            )
+            small = F.interpolate(
+                raw, size=(64, 64), mode="bilinear", align_corners=False
+            )
             imgs_t = small / 127.5 - 1.0
-            acts = ((torch.as_tensor(g["actions"][:], dtype=torch.float32) - a_low)
-                    / span * 2 - 1).clamp(-1, 1)[start:start + steps]
-            rws = torch.as_tensor(g["rewards"][:], dtype=torch.float32)[start:start + steps]
+            acts = (
+                (torch.as_tensor(g["actions"][:], dtype=torch.float32) - a_low)
+                / span
+                * 2
+                - 1
+            ).clamp(-1, 1)[start : start + steps]
+            rws = torch.as_tensor(g["rewards"][:], dtype=torch.float32)[
+                start : start + steps
+            ]
             eps.append({"images": imgs_t, "actions": acts, "rewards": rws})
     return eps
 
@@ -85,7 +106,7 @@ def main():
         st, _ = wm.rssm.observe(st, acts[0].to(dev), wm._encode(imgs[0].to(dev)))
         states, _ = wm.rssm.imagine_rollout(st, acts.to(dev), sample=False)
         preds = wm.rssm.decode_rollout(states, wm.decoder).clamp(-1, 1)[:, 0].cpu()
-        reals = imgs[1:args.steps + 1]
+        reals = imgs[1 : args.steps + 1]
         ssims.append(ssim_metric(preds, reals).mean())
         psnrs.append(psnr_metric(preds, reals).mean())
         feat = torch.stack([wm.rssm.get_feature(s).reshape(-1) for s in states])
@@ -100,12 +121,20 @@ def main():
     ssim_ok = ssim_m >= args.ssim_threshold
     rew_ok = rew_raw_m < args.reward_threshold
     report = {
-        "ckpt": args.ckpt, "data": args.data, "n_traj": len(eps), "steps": args.steps,
-        "ssim20": round(ssim_m, 4), "psnr20": round(psnr_m, 3),
+        "ckpt": args.ckpt,
+        "data": args.data,
+        "n_traj": len(eps),
+        "steps": args.steps,
+        "ssim20": round(ssim_m, 4),
+        "psnr20": round(psnr_m, 3),
         "reward_mae_normalized": round(rew_norm_m, 5),
         "reward_mae_raw": round(rew_raw_m, 4),
-        "targets": {"ssim20_min": args.ssim_threshold, "reward_mae_raw_max": args.reward_threshold},
-        "pass_ssim": ssim_ok, "pass_reward": rew_ok,
+        "targets": {
+            "ssim20_min": args.ssim_threshold,
+            "reward_mae_raw_max": args.reward_threshold,
+        },
+        "pass_ssim": ssim_ok,
+        "pass_reward": rew_ok,
         "overall_pass": bool(ssim_ok and rew_ok),
     }
     os.makedirs(os.path.dirname(args.out_json), exist_ok=True)
@@ -114,12 +143,16 @@ def main():
 
     print("=" * 60)
     print(f"[达标验证] {len(eps)} 条测试轨迹 × 开环 {args.steps} 步")
-    print(f"  SSIM@{args.steps}      = {ssim_m:.4f}  (目标 ≥ {args.ssim_threshold})  "
-          f"{'PASS' if ssim_ok else 'FAIL'}")
+    print(
+        f"  SSIM@{args.steps}      = {ssim_m:.4f}  (目标 ≥ {args.ssim_threshold})  "
+        f"{'PASS' if ssim_ok else 'FAIL'}"
+    )
     print(f"  PSNR@{args.steps}      = {psnr_m:.3f} dB")
     print(f"  奖励MAE(归一化) = {rew_norm_m:.5f}")
-    print(f"  奖励MAE(原始)   = {rew_raw_m:.4f}  (目标 < {args.reward_threshold})  "
-          f"{'PASS' if rew_ok else 'FAIL'}")
+    print(
+        f"  奖励MAE(原始)   = {rew_raw_m:.4f}  (目标 < {args.reward_threshold})  "
+        f"{'PASS' if rew_ok else 'FAIL'}"
+    )
     print(f"  总体: {'PASS 全部达标' if ssim_ok and rew_ok else 'FAIL'}")
     print(f"  报告: {args.out_json}")
     print("=" * 60)

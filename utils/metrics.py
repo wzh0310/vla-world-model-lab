@@ -15,6 +15,7 @@
 （有界 [0,2]，越小越相似）。接口与 LPIPS 对齐（distance(pred, target)），未来
 联网后可无缝替换为 lpips.LPIPS。
 """
+
 from typing import Optional
 
 import numpy as np
@@ -36,7 +37,7 @@ def mse_metric(pred: torch.Tensor, target: torch.Tensor) -> np.ndarray:
 
 def psnr_from_mse(mse: float, peak: float = 2.0) -> float:
     """[-1,1] 范围图像峰值 = 2。"""
-    return 10.0 * float(np.log10(peak ** 2 / (mse + 1e-8)))
+    return 10.0 * float(np.log10(peak**2 / (mse + 1e-8)))
 
 
 def psnr_metric(pred: torch.Tensor, target: torch.Tensor) -> np.ndarray:
@@ -47,10 +48,12 @@ def psnr_metric(pred: torch.Tensor, target: torch.Tensor) -> np.ndarray:
 def ssim_metric(pred: torch.Tensor, target: torch.Tensor) -> np.ndarray:
     """逐样本 SSIM（channel_axis=2 的 HWC 口径，data_range=2）。"""
     from skimage.metrics import structural_similarity as _ssim
+
     p = pred.detach().float().clamp(-1, 1).cpu().numpy().transpose(0, 2, 3, 1)
     t = target.detach().float().clamp(-1, 1).cpu().numpy().transpose(0, 2, 3, 1)
-    return np.array([_ssim(t[i], p[i], channel_axis=2, data_range=2.0)
-                     for i in range(p.shape[0])])
+    return np.array(
+        [_ssim(t[i], p[i], channel_axis=2, data_range=2.0) for i in range(p.shape[0])]
+    )
 
 
 # ---------------------------------------------------------------- 感知级
@@ -62,6 +65,7 @@ class PerceptualMetric:
 
     def __init__(self, device: torch.device, batch_size: int = 16):
         import torchvision
+
         weights = torchvision.models.ResNet18_Weights.IMAGENET1K_V1
         net = torchvision.models.resnet18(weights=weights)
         self.net = nn.Sequential(*list(net.children())[:-2]).to(device).eval()
@@ -95,16 +99,19 @@ class PerceptualMetric:
 
 
 # ---------------------------------------------------------------- 动力学级
-def latent_drift_l2(feats_open_loop: torch.Tensor,
-                    feats_teacher_forcing: torch.Tensor) -> np.ndarray:
+def latent_drift_l2(
+    feats_open_loop: torch.Tensor, feats_teacher_forcing: torch.Tensor
+) -> np.ndarray:
     """隐状态每步预测误差：开环特征相对 teacher-forcing 后验特征的归一化 L2。
 
     参数：两个 (N, F) 序列（同一时刻对齐，同一动作序列）。
     返回 (N,)：每步 ||f_ol - f_tf|| / sqrt(F)。值越大说明动力学漂移越重。
     """
     if feats_open_loop.shape != feats_teacher_forcing.shape:
-        raise ValueError(f"特征序列形状不一致: {tuple(feats_open_loop.shape)} vs "
-                         f"{tuple(feats_teacher_forcing.shape)}")
+        raise ValueError(
+            f"特征序列形状不一致: {tuple(feats_open_loop.shape)} vs "
+            f"{tuple(feats_teacher_forcing.shape)}"
+        )
     F = feats_open_loop.shape[-1]
     d = torch.norm(feats_open_loop - feats_teacher_forcing, dim=-1) / np.sqrt(F)
     return d.cpu().numpy()
@@ -117,9 +124,11 @@ def reward_mae(rewards_pred: torch.Tensor, rewards_target: torch.Tensor) -> floa
 
 def summarize_by_step(per_step: dict) -> dict:
     """逐 step 指标 dict -> 汇总（mean/min/max）。"""
-    return {k: {"mean": float(np.mean(v)), "min": float(np.min(v)),
-                "max": float(np.max(v))} for k, v in per_step.items()
-            if v is not None and len(v) > 0}
+    return {
+        k: {"mean": float(np.mean(v)), "min": float(np.min(v)), "max": float(np.max(v))}
+        for k, v in per_step.items()
+        if v is not None and len(v) > 0
+    }
 
 
 if __name__ == "__main__":

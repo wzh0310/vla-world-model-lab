@@ -14,6 +14,7 @@
 用法（vla 环境）：
   python trainer/verify_heads.py --ckpt outputs/wm_heads/checkpoints/wm_step004000.pt
 """
+
 import argparse
 import glob
 import json
@@ -26,6 +27,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
@@ -39,13 +41,22 @@ from models.heads import RewardHead, ValueHead
 def parse_args():
     ap = argparse.ArgumentParser(description="奖励头/价值头验证")
     ap.add_argument("--ckpt", default=None, help="检查点；默认选 wm_heads 最新")
-    ap.add_argument("--data", default=os.path.join(ROOT, "outputs/data/trajectories.h5"))
-    ap.add_argument("--ae-ckpt", default=os.path.join(ROOT, "outputs/checkpoints/ae_best.pt"))
+    ap.add_argument(
+        "--data", default=os.path.join(ROOT, "outputs/data/trajectories.h5")
+    )
+    ap.add_argument(
+        "--ae-ckpt", default=os.path.join(ROOT, "outputs/checkpoints/ae_best.pt")
+    )
     ap.add_argument("--out-dir", default=os.path.join(ROOT, "outputs/wm_heads"))
-    ap.add_argument("--trajs", default="traj_0002,traj_0007",
-                    help="用于画曲线的轨迹 key（逗号分隔，专家轨迹优先）")
+    ap.add_argument(
+        "--trajs",
+        default="traj_0002,traj_0007",
+        help="用于画曲线的轨迹 key（逗号分隔，专家轨迹优先）",
+    )
     ap.add_argument("--gamma", type=float, default=0.99)
-    ap.add_argument("--horizon", type=int, default=20, help="价值目标前瞻步数，与训练 seq_len 一致")
+    ap.add_argument(
+        "--horizon", type=int, default=20, help="价值目标前瞻步数，与训练 seq_len 一致"
+    )
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     return ap.parse_args()
 
@@ -57,15 +68,32 @@ def build_models(args, ckpt):
     det = int(a.get("det_dim", 200))
     feat = det + stoch
     enc = ConvEncoder(latent_dim=latent).to(args.device)
-    rssm = RSSM(stoch_dim=stoch, det_dim=det, action_dim=4,
-                embed_dim=latent).to(args.device)
+    rssm = RSSM(stoch_dim=stoch, det_dim=det, action_dim=4, embed_dim=latent).to(
+        args.device
+    )
     rh = RewardHead(feat).to(args.device)
     vh = ValueHead(feat).to(args.device)
     sd = ckpt["model"]
-    enc.load_state_dict({k[len("encoder."):]: v for k, v in sd.items() if k.startswith("encoder.")})
-    rssm.load_state_dict({k[len("rssm."):]: v for k, v in sd.items() if k.startswith("rssm.")})
-    rh.load_state_dict({k[len("reward_head."):]: v for k, v in sd.items() if k.startswith("reward_head.")})
-    vh.load_state_dict({k[len("value_head."):]: v for k, v in sd.items() if k.startswith("value_head.")})
+    enc.load_state_dict(
+        {k[len("encoder.") :]: v for k, v in sd.items() if k.startswith("encoder.")}
+    )
+    rssm.load_state_dict(
+        {k[len("rssm.") :]: v for k, v in sd.items() if k.startswith("rssm.")}
+    )
+    rh.load_state_dict(
+        {
+            k[len("reward_head.") :]: v
+            for k, v in sd.items()
+            if k.startswith("reward_head.")
+        }
+    )
+    vh.load_state_dict(
+        {
+            k[len("value_head.") :]: v
+            for k, v in sd.items()
+            if k.startswith("value_head.")
+        }
+    )
     for m in (enc, rssm, rh, vh):
         m.eval()
     return dict(enc=enc, rssm=rssm, rh=rh, vh=vh, feat=feat)
@@ -73,14 +101,17 @@ def build_models(args, ckpt):
 
 def load_traj(f, key, image_size, device):
     low = torch.as_tensor(np.asarray(f.attrs["action_low"], np.float32), device=device)
-    high = torch.as_tensor(np.asarray(f.attrs["action_high"], np.float32), device=device)
+    high = torch.as_tensor(
+        np.asarray(f.attrs["action_high"], np.float32), device=device
+    )
     span = torch.where(high == low, torch.ones_like(high), high - low)
     images = f[key]["images"][:]
     actions = f[key]["actions"][:]
     rewards = f[key]["rewards"][:]
     raw_t = torch.from_numpy(images).permute(0, 3, 1, 2).float().to(device)
-    small = F.interpolate(raw_t, size=(image_size, image_size),
-                          mode="bilinear", align_corners=False)
+    small = F.interpolate(
+        raw_t, size=(image_size, image_size), mode="bilinear", align_corners=False
+    )
     imgs = small / 127.5 - 1.0
     a_t = torch.as_tensor(actions, dtype=torch.float32, device=device)
     acts = ((a_t - low) / span * 2 - 1).clamp(-1, 1)
@@ -116,7 +147,9 @@ def main():
     args = parse_args()
     ckpt_path = args.ckpt
     if ckpt_path is None:
-        cands = sorted(glob.glob(os.path.join(ROOT, "outputs/wm_heads/checkpoints/wm_step*.pt")))
+        cands = sorted(
+            glob.glob(os.path.join(ROOT, "outputs/wm_heads/checkpoints/wm_step*.pt"))
+        )
         ckpt_path = cands[-1]
     ckpt = torch.load(ckpt_path, map_location=args.device, weights_only=False)
     print(f"[HEADS] 检查点: {ckpt_path} step={ckpt.get('step')}", flush=True)
@@ -137,10 +170,11 @@ def main():
         for key in keys:
             imgs, acts, r_raw = load_traj(f, key, 64, args.device)
             T = imgs.shape[0]
-            r_norm = (r_raw / 10.0).clamp(-1, 1)               # 训练口径
+            r_norm = (r_raw / 10.0).clamp(-1, 1)  # 训练口径
             # 与训练口径一致：20 步窗口内折扣回报（避免整轨累计导致的尺度失配）
-            v_target = discounted_returns_window(r_norm.cpu().numpy(), args.gamma,
-                                                  args.horizon)  # (T,) numpy
+            v_target = discounted_returns_window(
+                r_norm.cpu().numpy(), args.gamma, args.horizon
+            )  # (T,) numpy
 
             state = M["rssm"].initial_state(1, device=args.device)
             rp, vp = [], []
@@ -157,41 +191,70 @@ def main():
             c_r, c_v = corr(rp, rt), corr(vp, vt)
             mae_r = float(np.mean(np.abs(rp - rt)))
             mae_v = float(np.mean(np.abs(vp - vt)))
-            per_traj.append({"traj": key, "reward_corr": round(c_r, 4),
-                             "reward_mae": round(mae_r, 5),
-                             "value_corr": round(c_v, 4), "value_mae": round(mae_v, 5),
-                             "steps": T})
-            all_r_pred.extend(rp.tolist()); all_r_true.extend(rt.tolist())
-            all_v_pred.extend(vp.tolist()); all_v_true.extend(vt.tolist())
-            print(f"[HEADS] {key}: reward corr={c_r:.4f} MAE={mae_r:.5f} | "
-                  f"value corr={c_v:.4f} MAE={mae_v:.5f} ({T}步)", flush=True)
+            per_traj.append(
+                {
+                    "traj": key,
+                    "reward_corr": round(c_r, 4),
+                    "reward_mae": round(mae_r, 5),
+                    "value_corr": round(c_v, 4),
+                    "value_mae": round(mae_v, 5),
+                    "steps": T,
+                }
+            )
+            all_r_pred.extend(rp.tolist())
+            all_r_true.extend(rt.tolist())
+            all_v_pred.extend(vp.tolist())
+            all_v_true.extend(vt.tolist())
+            print(
+                f"[HEADS] {key}: reward corr={c_r:.4f} MAE={mae_r:.5f} | "
+                f"value corr={c_v:.4f} MAE={mae_v:.5f} ({T}步)",
+                flush=True,
+            )
 
             # 单条轨迹曲线对比图
             fig, axes = plt.subplots(2, 1, figsize=(11, 6), dpi=110)
             axes[0].plot(rt, label="True reward", color="#2ca02c", lw=1.6)
-            axes[0].plot(rp, label="Predicted reward", color="#d62728", lw=1.6, alpha=0.85)
+            axes[0].plot(
+                rp, label="Predicted reward", color="#d62728", lw=1.6, alpha=0.85
+            )
             axes[0].set_title(f"{key} Reward curve (normalized) corr={c_r:.3f}")
-            axes[0].legend(); axes[0].grid(alpha=0.3); axes[0].set_xlabel("step")
+            axes[0].legend()
+            axes[0].grid(alpha=0.3)
+            axes[0].set_xlabel("step")
             axes[1].plot(vt, label="Discount-return target", color="#1f77b4", lw=1.6)
-            axes[1].plot(vp, label="Value head prediction", color="#ff7f0e", lw=1.6, alpha=0.85)
+            axes[1].plot(
+                vp, label="Value head prediction", color="#ff7f0e", lw=1.6, alpha=0.85
+            )
             axes[1].set_title(f"Value curve corr={c_v:.3f}")
-            axes[1].legend(); axes[1].grid(alpha=0.3); axes[1].set_xlabel("step")
+            axes[1].legend()
+            axes[1].grid(alpha=0.3)
+            axes[1].set_xlabel("step")
             fig.tight_layout()
             fig.savefig(os.path.join(args.out_dir, "vis", f"head_curves_{key}.png"))
             plt.close(fig)
 
     summary = {
-        "ckpt": ckpt_path, "gamma": args.gamma,
+        "ckpt": ckpt_path,
+        "gamma": args.gamma,
         "reward_corr": round(corr(all_r_pred, all_r_true), 4),
-        "reward_mae": round(float(np.mean(np.abs(np.array(all_r_pred) - np.array(all_r_true)))), 5),
+        "reward_mae": round(
+            float(np.mean(np.abs(np.array(all_r_pred) - np.array(all_r_true)))), 5
+        ),
         "value_corr": round(corr(all_v_pred, all_v_true), 4),
-        "value_mae": round(float(np.mean(np.abs(np.array(all_v_pred) - np.array(all_v_true)))), 5),
+        "value_mae": round(
+            float(np.mean(np.abs(np.array(all_v_pred) - np.array(all_v_true)))), 5
+        ),
         "per_traj": per_traj,
     }
-    with open(os.path.join(args.out_dir, "metrics", "heads_eval.json"), "w", encoding="utf-8") as fp:
+    with open(
+        os.path.join(args.out_dir, "metrics", "heads_eval.json"), "w", encoding="utf-8"
+    ) as fp:
         json.dump(summary, fp, ensure_ascii=False, indent=2)
-    print(f"[HEADS] 汇总: reward corr={summary['reward_corr']} MAE={summary['reward_mae']} | "
-          f"value corr={summary['value_corr']} MAE={summary['value_mae']}", flush=True)
+    print(
+        f"[HEADS] 汇总: reward corr={summary['reward_corr']} MAE={summary['reward_mae']} | "
+        f"value corr={summary['value_corr']} MAE={summary['value_mae']}",
+        flush=True,
+    )
     print("[HEADS] OK", flush=True)
 
 

@@ -9,6 +9,7 @@
     python scripts/train_world_model.py --config configs/default.yaml --output-dir outputs/wm
     python scripts/train_world_model.py --max-steps 200 --output-dir outputs/smoke
 """
+
 import os
 import sys
 
@@ -17,7 +18,6 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 from trainer.train_world_model import main  # noqa: E402
-
 
 if __name__ == "__main__":
     main()

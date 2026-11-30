@@ -8,6 +8,7 @@ KL/重建曲线，量化训练初期收敛稳定性，并（若已评估）对�
 
 用法：python trainer/kl_anneal_report.py
 """
+
 import json
 import os
 import sys
@@ -26,6 +27,7 @@ OUT = os.path.join(ROOT, "outputs/kl_anneal_report")
 def read_scalars(log_dir, tag="loss/kl", max_steps=2000):
     """从 TensorBoard events 读取标量序列 -> (steps, values)。"""
     from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
+
     acc = EventAccumulator(log_dir)
     acc.Reload()
     if tag not in acc.Tags().get("scalars", []):
@@ -40,11 +42,13 @@ def read_scalars(log_dir, tag="loss/kl", max_steps=2000):
 def stability(vals):
     """训练早期（前 500 记录点）KL 稳定性统计。"""
     early = vals[:500]
-    return {"early_mean": float(np.mean(early)),
-            "early_std": float(np.std(early)),
-            "early_min": float(np.min(early)),
-            "early_max": float(np.max(early)),
-            "final": float(np.mean(vals[-50:]))}
+    return {
+        "early_mean": float(np.mean(early)),
+        "early_std": float(np.std(early)),
+        "early_min": float(np.min(early)),
+        "early_max": float(np.max(early)),
+        "final": float(np.mean(vals[-50:])),
+    }
 
 
 def main():
@@ -58,13 +62,25 @@ def main():
 
     # 对比图
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+
     fig, ax = plt.subplots(figsize=(10, 5.5))
-    ax.plot(s_base, v_base, lw=1.6, color="#d62728",
-            label=f"Baseline (fixed kl_scale=1.5), early std={st_base['early_std']:.3f}")
-    ax.plot(s_ann, v_ann, lw=1.6, color="#1f77b4",
-            label=f"KL annealing (0.1->1.5 over 1000 steps), early std={st_ann['early_std']:.3f}")
+    ax.plot(
+        s_base,
+        v_base,
+        lw=1.6,
+        color="#d62728",
+        label=f"Baseline (fixed kl_scale=1.5), early std={st_base['early_std']:.3f}",
+    )
+    ax.plot(
+        s_ann,
+        v_ann,
+        lw=1.6,
+        color="#1f77b4",
+        label=f"KL annealing (0.1->1.5 over 1000 steps), early std={st_ann['early_std']:.3f}",
+    )
     ax.set_xlabel("Training step")
     ax.set_ylabel("KL loss (with free bits)")
     ax.set_title("KL loss convergence: fixed weight vs annealing (first 2000 steps)")
@@ -80,29 +96,49 @@ def main():
         b = json.load(open(BASE_EVAL, encoding="utf-8"))
         a = json.load(open(ANNEAL_EVAL, encoding="utf-8"))
         eval_cmp = {
-            "baseline": {"step1_psnr": b["step1"]["psnr"], "step20_psnr": b["step20"]["psnr"],
-                         "step1_ssim": b["step1"]["ssim"], "step20_ssim": b["step20"]["ssim"],
-                         "psnr_drop": b["psnr_drop_1toN"],
-                         "reward_mae_mean": b["reward_mae_mean"]},
-            "kl_anneal": {"step1_psnr": a["step1"]["psnr"], "step20_psnr": a["step20"]["psnr"],
-                          "step1_ssim": a["step1"]["ssim"], "step20_ssim": a["step20"]["ssim"],
-                          "psnr_drop": a["psnr_drop_1toN"],
-                          "reward_mae_mean": a["reward_mae_mean"]},
+            "baseline": {
+                "step1_psnr": b["step1"]["psnr"],
+                "step20_psnr": b["step20"]["psnr"],
+                "step1_ssim": b["step1"]["ssim"],
+                "step20_ssim": b["step20"]["ssim"],
+                "psnr_drop": b["psnr_drop_1toN"],
+                "reward_mae_mean": b["reward_mae_mean"],
+            },
+            "kl_anneal": {
+                "step1_psnr": a["step1"]["psnr"],
+                "step20_psnr": a["step20"]["psnr"],
+                "step1_ssim": a["step1"]["ssim"],
+                "step20_ssim": a["step20"]["ssim"],
+                "psnr_drop": a["psnr_drop_1toN"],
+                "reward_mae_mean": a["reward_mae_mean"],
+            },
         }
 
     summary = {"baseline": st_base, "kl_anneal": st_ann, "eval_compare": eval_cmp}
     with open(os.path.join(OUT, "kl_anneal_summary.json"), "w", encoding="utf-8") as f:
         json.dump(summary, f, ensure_ascii=False, indent=2)
 
-    print(f"[KL] 早期稳定性  基线: mean={st_base['early_mean']:.4f} std={st_base['early_std']:.4f} "
-          f"min={st_base['early_min']:.4f}", flush=True)
-    print(f"[KL] 早期稳定性 退火: mean={st_ann['early_mean']:.4f} std={st_ann['early_std']:.4f} "
-          f"min={st_ann['early_min']:.4f}", flush=True)
+    print(
+        f"[KL] 早期稳定性  基线: mean={st_base['early_mean']:.4f} std={st_base['early_std']:.4f} "
+        f"min={st_base['early_min']:.4f}",
+        flush=True,
+    )
+    print(
+        f"[KL] 早期稳定性 退火: mean={st_ann['early_mean']:.4f} std={st_ann['early_std']:.4f} "
+        f"min={st_ann['early_min']:.4f}",
+        flush=True,
+    )
     if eval_cmp:
-        print(f"[KL] step1 PSNR   基线={eval_cmp['baseline']['step1_psnr']:.2f} "
-              f"退火={eval_cmp['kl_anneal']['step1_psnr']:.2f}", flush=True)
-        print(f"[KL] step20 PSNR  基线={eval_cmp['baseline']['step20_psnr']:.2f} "
-              f"退火={eval_cmp['kl_anneal']['step20_psnr']:.2f}", flush=True)
+        print(
+            f"[KL] step1 PSNR   基线={eval_cmp['baseline']['step1_psnr']:.2f} "
+            f"退火={eval_cmp['kl_anneal']['step1_psnr']:.2f}",
+            flush=True,
+        )
+        print(
+            f"[KL] step20 PSNR  基线={eval_cmp['baseline']['step20_psnr']:.2f} "
+            f"退火={eval_cmp['kl_anneal']['step20_psnr']:.2f}",
+            flush=True,
+        )
     print(f"[KL] 图: {p_png}", flush=True)
 
 

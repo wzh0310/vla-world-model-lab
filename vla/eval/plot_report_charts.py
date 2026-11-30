@@ -21,6 +21,7 @@ import re
 from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
@@ -30,10 +31,17 @@ OUT.mkdir(parents=True, exist_ok=True)
 
 # 中文字体：显式注册文泉驿正黑（matplotlib 缓存可能未包含系统字体）
 from matplotlib import font_manager as fm
+
 _FONT = "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc"
-if Path(_FONT).exists() and not any(f.name == "WenQuanYi Zen Hei" for f in fm.fontManager.ttflist):
+if Path(_FONT).exists() and not any(
+    f.name == "WenQuanYi Zen Hei" for f in fm.fontManager.ttflist
+):
     fm.fontManager.addfont(_FONT)
-plt.rcParams["font.sans-serif"] = ["WenQuanYi Zen Hei", "Noto Sans CJK SC", "DejaVu Sans"]
+plt.rcParams["font.sans-serif"] = [
+    "WenQuanYi Zen Hei",
+    "Noto Sans CJK SC",
+    "DejaVu Sans",
+]
 plt.rcParams["axes.unicode_minus"] = False
 plt.rcParams["figure.dpi"] = 130
 plt.rcParams["savefig.dpi"] = 150
@@ -67,7 +75,7 @@ def smooth(values, window=20):
     out = []
     for i in range(len(values)):
         lo = max(0, i - window + 1)
-        seg = values[lo:i + 1]
+        seg = values[lo : i + 1]
         out.append(sum(seg) / len(seg))
     return out
 
@@ -85,8 +93,7 @@ def chart_train_loss():
     ys = [v for _, v in train]
     fig, ax = plt.subplots(figsize=(9, 5))
     ax.plot(xs, ys, alpha=0.25, color=COLORS[0], lw=0.8, label="每步训练损失")
-    ax.plot(xs, smooth(ys, 25), color=COLORS[0], lw=2,
-            label="滑动平均（窗口 25）")
+    ax.plot(xs, smooth(ys, 25), color=COLORS[0], lw=2, label="滑动平均（窗口 25）")
     if evals:
         ex = [s for s, _ in evals]
         ey = [v for _, v in evals]
@@ -99,7 +106,9 @@ def chart_train_loss():
     fig.tight_layout()
     fig.savefig(OUT / "train_loss_curve.png")
     plt.close(fig)
-    print("[ok] train_loss_curve.png steps=%d eval_points=%d" % (len(train), len(evals)))
+    print(
+        "[ok] train_loss_curve.png steps=%d eval_points=%d" % (len(train), len(evals))
+    )
 
 
 def chart_ablation():
@@ -114,8 +123,14 @@ def chart_ablation():
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4.6))
     bars = ax1.bar([str(r) for r in ranks], evals_, color=COLORS[0], width=0.55)
     for b, v in zip(bars, evals_):
-        ax1.text(b.get_x() + b.get_width() / 2, v + 0.02, f"{v:.3f}",
-                 ha="center", va="bottom", fontsize=10)
+        ax1.text(
+            b.get_x() + b.get_width() / 2,
+            v + 0.02,
+            f"{v:.3f}",
+            ha="center",
+            va="bottom",
+            fontsize=10,
+        )
     ax1.set_xlabel("LoRA 秩 r（alpha=2r）")
     ax1.set_ylabel("最优验证损失")
     ax1.set_title("拟合随秩提升：验证损失单调下降")
@@ -124,8 +139,14 @@ def chart_ablation():
 
     bars2 = ax2.bar([str(r) for r in ranks], succ, color=COLORS[3], width=0.55)
     for b, v in zip(bars2, succ):
-        ax2.text(b.get_x() + b.get_width() / 2, 0.02, f"{v:.2f}",
-                 ha="center", va="bottom", fontsize=10)
+        ax2.text(
+            b.get_x() + b.get_width() / 2,
+            0.02,
+            f"{v:.2f}",
+            ha="center",
+            va="bottom",
+            fontsize=10,
+        )
     ax2.set_xlabel("LoRA 秩 r")
     ax2.set_ylabel("闭环成功率")
     ax2.set_title("控制未改善：三组均 0/15")
@@ -145,8 +166,10 @@ def chart_success_overview():
     ab = ROOT / "results/vla_ablation/summary.json"
     if ab.exists():
         ref = json.load(open(ab, encoding="utf-8")).get("reference_not_same_budget", {})
-        for key, lab in [("rank8_fulltrain", "rank8 全量训练"),
-                         ("rank8_constlr", "rank8 恒定 lr")]:
+        for key, lab in [
+            ("rank8_fulltrain", "rank8 全量训练"),
+            ("rank8_constlr", "rank8 恒定 lr"),
+        ]:
             if key in ref:
                 labels.append(lab)
                 values.append(ref[key]["success_rate"])
@@ -157,9 +180,11 @@ def chart_success_overview():
         d = json.load(open(gen, encoding="utf-8"))
         # 结构为 {"vla": {...}, "act": {...}}，只取 VLA 一列
         s = d.get("vla", d.get("summary", d))
-        for key, lab in [("instruction", "新指令泛化 VLA"),
-                         ("start_pos", "起点泛化 VLA"),
-                         ("target_pos", "目标泛化 VLA")]:
+        for key, lab in [
+            ("instruction", "新指令泛化 VLA"),
+            ("start_pos", "起点泛化 VLA"),
+            ("target_pos", "目标泛化 VLA"),
+        ]:
             node = s.get(key) if isinstance(s, dict) else None
             if isinstance(node, dict) and "success_rate" in node:
                 labels.append(lab)
@@ -186,8 +211,14 @@ def chart_success_overview():
     ax.set_xticks(range(len(labels)))
     ax.set_xticklabels(labels, rotation=20, ha="right", fontsize=9)
     for b, v in zip(bars, values):
-        ax.text(b.get_x() + b.get_width() / 2, v + 0.01, f"{v:.2f}",
-                ha="center", va="bottom", fontsize=10)
+        ax.text(
+            b.get_x() + b.get_width() / 2,
+            v + 0.01,
+            f"{v:.2f}",
+            ha="center",
+            va="bottom",
+            fontsize=10,
+        )
     ax.set_ylabel("闭环成功率")
     ax.set_ylim(0, max(values) * 1.25)
     ax.set_title("VLA 各实验闭环成功率总览（同一成功判据 <0.03m）")

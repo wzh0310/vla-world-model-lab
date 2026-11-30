@@ -98,8 +98,9 @@ def unnorm_to_unit(raw_7d, norm_stats, unnorm_key):
     return np.clip(unit, -1.0, 1.0)
 
 
-def map_action(raw_7d, norm_stats, unnorm_key=DEFAULT_UNNORM_KEY,
-               scale=0.02, flip_xyz=False):
+def map_action(
+    raw_7d, norm_stats, unnorm_key=DEFAULT_UNNORM_KEY, scale=0.02, flip_xyz=False
+):
     """OpenVLA 7 维动作 → PushCube 4 维动作。
 
     丢弃 3 维旋转增量（推物任务无需旋转）；位置增量按 ±scale 米线性映射；
@@ -130,8 +131,9 @@ def parse_action(mapped_4d, names=ACTION_NAMES_4D):
     d = {name: round(float(v), 6) for name, v in zip(names, a)}
     horiz = float(np.linalg.norm(a[:2]))
     d["horizontal_step_m"] = round(horiz, 6)
-    d["move_direction"] = ("接近目标" if a[0] > 0.001 else
-                           "远离目标" if a[0] < -0.001 else "横向为主")
+    d["move_direction"] = (
+        "接近目标" if a[0] > 0.001 else "远离目标" if a[0] < -0.001 else "横向为主"
+    )
     d["gripper_state"] = "闭合" if a[3] < 0.5 else "张开"
     return d
 
@@ -139,15 +141,22 @@ def parse_action(mapped_4d, names=ACTION_NAMES_4D):
 class OpenVLAPolicy:
     """封装 OpenVLA 加载与单步推理，统一 bf16 / int4 两种精度。"""
 
-    def __init__(self, model_dir=DEFAULT_MODEL_DIR, quant="none",
-                 device="cuda:0", unnorm_key=DEFAULT_UNNORM_KEY):
+    def __init__(
+        self,
+        model_dir=DEFAULT_MODEL_DIR,
+        quant="none",
+        device="cuda:0",
+        unnorm_key=DEFAULT_UNNORM_KEY,
+    ):
         self.model_dir = model_dir
         self.quant = quant
         self.device = device
         self.unnorm_key = unnorm_key
         if not os.path.isdir(model_dir):
             raise FileNotFoundError(f"模型目录不存在: {model_dir}")
-        self.processor = AutoProcessor.from_pretrained(model_dir, trust_remote_code=True)
+        self.processor = AutoProcessor.from_pretrained(
+            model_dir, trust_remote_code=True
+        )
 
         kw = dict(low_cpu_mem_usage=True, trust_remote_code=True)
         if quant == "int4":
@@ -168,37 +177,52 @@ class OpenVLAPolicy:
         self.model.eval()
         self.norm_stats = getattr(self.model.config, "norm_stats", None) or {}
         if unnorm_key not in self.norm_stats:
-            raise KeyError(f"unnorm_key={unnorm_key} 不在 norm_stats 中；"
-                           f"可用键: {list(self.norm_stats.keys())[:8]}")
+            raise KeyError(
+                f"unnorm_key={unnorm_key} 不在 norm_stats 中；"
+                f"可用键: {list(self.norm_stats.keys())[:8]}"
+            )
         # 4bit 量化时视觉编码器权重为 fp16，输入需同 dtype
         self.input_dtype = torch.float16 if quant == "int4" else torch.bfloat16
         self.n_params = sum(p.numel() for p in self.model.parameters())
 
-    def predict(self, image, instruction, channel_mode="rgb",
-                scale=0.02, flip_xyz=False, warmup=True):
+    def predict(
+        self,
+        image,
+        instruction,
+        channel_mode="rgb",
+        scale=0.02,
+        flip_xyz=False,
+        warmup=True,
+    ):
         """对单帧观测执行推理并返回映射结果。"""
         pil, prep_meta = preprocess_image(image, channel_mode=channel_mode)
         prompt = build_prompt(instruction)
         inputs = self.processor(prompt, pil).to(self.device, dtype=self.input_dtype)
         with torch.inference_mode():
             if warmup:
-                self.model.predict_action(**inputs, unnorm_key=self.unnorm_key, do_sample=False)
+                self.model.predict_action(
+                    **inputs, unnorm_key=self.unnorm_key, do_sample=False
+                )
                 torch.cuda.synchronize()
             t0 = time.perf_counter()
             action = self.model.predict_action(
-                **inputs, unnorm_key=self.unnorm_key, do_sample=False)
+                **inputs, unnorm_key=self.unnorm_key, do_sample=False
+            )
             torch.cuda.synchronize()
         latency = time.perf_counter() - t0
         result = map_action(
-            action, self.norm_stats, self.unnorm_key, scale=scale, flip_xyz=flip_xyz)
-        result.update({
-            "instruction": instruction,
-            "prompt": prompt,
-            "unnorm_key": self.unnorm_key,
-            "latency_s": round(latency, 4),
-            "preprocess": prep_meta,
-            "vram_reserved_gb": round(torch.cuda.memory_reserved() / 1e9, 3),
-        })
+            action, self.norm_stats, self.unnorm_key, scale=scale, flip_xyz=flip_xyz
+        )
+        result.update(
+            {
+                "instruction": instruction,
+                "prompt": prompt,
+                "unnorm_key": self.unnorm_key,
+                "latency_s": round(latency, 4),
+                "preprocess": prep_meta,
+                "vram_reserved_gb": round(torch.cuda.memory_reserved() / 1e9, 3),
+            }
+        )
         return result
 
     def memory_gb(self):

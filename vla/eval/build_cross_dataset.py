@@ -3,13 +3,19 @@
 
 train = 5 条新示教（归一化 4D 动作），val = 原任务 val 子集（监控灾难性遗忘）。
 """
+
 import argparse
 import json
 from pathlib import Path
 
 import numpy as np
+from datasets import (
+    Dataset,
+    Features,
+)
+from datasets import Image as HFImage
+from datasets import Sequence, Value, load_from_disk
 from PIL import Image
-from datasets import Dataset, Features, Image as HFImage, Value, Sequence, load_from_disk
 
 
 def normalize_actions(acts, norm):
@@ -26,26 +32,39 @@ def normalize_actions(acts, norm):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--base", default="results/vla_cross_task")
-    ap.add_argument("--norm-stats", default="/data/wzh/robot/datasets/vla_pushcube_finetune/hf_dataset/norm_stats.json")
+    ap.add_argument(
+        "--norm-stats",
+        default="/data/wzh/robot/datasets/vla_pushcube_finetune/hf_dataset/norm_stats.json",
+    )
     args = ap.parse_args()
     base = Path(args.base)
     norm = json.load(open(args.norm_stats, encoding="utf-8"))["action"]
 
     d = np.load(base / "cross_demos_raw.npz", allow_pickle=True)
-    imgs = d["images"]; acts = d["actions"]; instrs = d["instructions"]
+    imgs = d["images"]
+    acts = d["actions"]
+    instrs = d["instructions"]
     acts_norm = normalize_actions(acts, norm)
-    features = Features({
-        "image": HFImage(), "instruction": Value("string"),
-        "action": Sequence(Value("float32"), length=4),
-    })
-    ds_train = Dataset.from_dict({
-        "image": [Image.fromarray(x) for x in imgs],
-        "instruction": [str(x) for x in instrs],
-        "action": acts_norm.tolist(),
-    }, features=features)
+    features = Features(
+        {
+            "image": HFImage(),
+            "instruction": Value("string"),
+            "action": Sequence(Value("float32"), length=4),
+        }
+    )
+    ds_train = Dataset.from_dict(
+        {
+            "image": [Image.fromarray(x) for x in imgs],
+            "instruction": [str(x) for x in instrs],
+            "action": acts_norm.tolist(),
+        },
+        features=features,
+    )
     ds_train.save_to_disk(str(base / "raw_cross" / "train"))
 
-    main_val = load_from_disk("/data/wzh/robot/datasets/vla_pushcube_finetune/hf_dataset/val")
+    main_val = load_from_disk(
+        "/data/wzh/robot/datasets/vla_pushcube_finetune/hf_dataset/val"
+    )
     n_val = min(64, len(main_val))
     ds_val = main_val.select(range(n_val))
     ds_val.save_to_disk(str(base / "raw_cross" / "val"))
@@ -55,9 +74,12 @@ def main():
     meta["val_note"] = f"原任务 val 前 {n_val} 帧，监控灾难性遗忘；新任务数据不进 val"
     meta["train_frames"] = len(ds_train)
     meta["val_frames"] = n_val
-    json.dump(meta, open(meta_path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    json.dump(
+        meta, open(meta_path, "w", encoding="utf-8"), ensure_ascii=False, indent=2
+    )
 
     from collections import Counter
+
     print("[build] train n=", len(ds_train), "val n=", n_val)
     print("[build] instr:", dict(Counter(ds_train["instruction"])))
     a = np.asarray(ds_train["action"])

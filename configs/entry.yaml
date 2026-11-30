@@ -1,0 +1,45 @@
+# vla-world-model-lab 一键入口配置
+# -----------------------------------------------------------------------------
+# 用法：python train.py / eval.py / demo.py
+#   --config 指向其它 YAML；--set 点分路径覆盖；--dry-run 只打印底层命令。
+# 本仓 configs/default.yaml 是世界模型本体的权威超参数配置，专供
+# trainer/train_world_model.py 使用；本文件只描述统一入口的默认行为，
+# 两者互不覆盖。世界模型的可调参数见 configs/README.md 与 configs/lang_condition.yaml。
+# -----------------------------------------------------------------------------
+
+paths:
+  REPO_ROOT: ${REPO_ROOT}
+  WORKSPACE_ROOT: ${WORKSPACE_ROOT}
+  STUDIO_LAB_ROOT: ${STUDIO_LAB_ROOT}
+  POLICY_ZOO_ROOT: ${POLICY_ZOO_ROOT}
+  OUTPUTS_DIR: ${OUTPUTS_DIR}
+  # OpenVLA 权重目录（4bit NF4）；可用 OPENVLA_MODEL_DIR 覆盖
+  OPENVLA_MODEL_DIR: ${OPENVLA_MODEL_DIR}
+  # VLA 三元组数据集根目录；可用 VLA_DATASET_DIR 覆盖
+  VLA_DATASET_DIR: ${VLA_DATASET_DIR}
+
+train:
+  script: vla_finetune/run.py
+  args:
+    # 运行配置。可选：
+    #   vla_finetune/configs/run_smoke.yaml     冒烟（少量步数）
+    #   vla_finetune/configs/run_ablation.yaml  秩消融
+    #   vla_finetune/configs/run_eval.yaml      评估流程
+    config: vla_finetune/configs/run_smoke.yaml
+    # 临时覆盖示例：--set train.args.lora_rank=8
+
+eval:
+  script: vla_finetune/run.py
+  args:
+    config: vla_finetune/configs/run_eval.yaml
+
+demo:
+  script: vla/eval/record_demo_suite.py
+  args:
+    out-dir: results/vla_demo
+    # 单回合最大步数，1~50；与训练动作契约保持一致
+    max-steps: 50
+    # 录制帧率，5~15
+    fps: 10
+    # 只录制指定 tag（逗号分隔），留空表示全部
+    tag: ""

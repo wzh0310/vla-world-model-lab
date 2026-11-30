@@ -30,6 +30,7 @@ VLA 数据三元组「instruction - image sequence - action sequence」，并构
   # 演示重新随机分配：
   python scripts/build_vla_triplets.py --assign-mode reshuffle --seed 7
 """
+
 from __future__ import annotations
 
 import argparse
@@ -55,7 +56,9 @@ def load_templates():
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--raw", default="/data/wzh/robot/datasets/vla_pushcube_25/raw_demos_vla.npz")
+    p.add_argument(
+        "--raw", default="/data/wzh/robot/datasets/vla_pushcube_25/raw_demos_vla.npz"
+    )
     p.add_argument("--out", default="/data/wzh/robot/datasets/vla_pushcube_25/triplets")
     p.add_argument("--assign-mode", choices=["reuse", "reshuffle"], default="reuse")
     p.add_argument("--seed", type=int, default=7)
@@ -74,12 +77,16 @@ def main():
         tids = [str(x) for x in d["episode_template_ids"]]
         instr = [str(x) for x in d["episode_instructions"]]
         assert all(itpl.get_instruction(t) == s for t, s in zip(tids, instr))
-        print(f"[triples] assign=reuse, kept pre-assigned templates ({len(set(tids))} unique)")
+        print(
+            f"[triples] assign=reuse, kept pre-assigned templates ({len(set(tids))} unique)"
+        )
     else:
         tids = itpl.sequence_for_count(n_ep, seed=args.seed)
         instr = [itpl.get_instruction(t) for t in tids]
-        print(f"[triples] assign=reshuffle(seed={args.seed}), "
-              f"{len(set(itpl.get_category(t) for t in tids))} categories")
+        print(
+            f"[triples] assign=reshuffle(seed={args.seed}), "
+            f"{len(set(itpl.get_category(t) for t in tids))} categories"
+        )
 
     cats = [itpl.get_category(t) for t in tids]
     # task_index：按模板 id 稳定编号（同一指令共用一个 task_index）
@@ -105,16 +112,23 @@ def main():
             template_id=np.array(tids[ep]),
             category=np.array(cats[ep]),
             task_index=np.array(task_indices[ep]),
-            images=images[s:e], actions=actions[s:e], states=states[s:e],
-            timestamps=timestamps[s:e], episode_id=np.int64(ep),
+            images=images[s:e],
+            actions=actions[s:e],
+            states=states[s:e],
+            timestamps=timestamps[s:e],
+            episode_id=np.int64(ep),
         )
 
     # ---- 全局打包 ----
     npz_out = os.path.join(args.out, "triplets.npz")
     np.savez_compressed(
         npz_out,
-        images=images, actions=actions, states=states, timestamps=timestamps,
-        episode_lengths=lens, episode_ids=np.arange(n_ep, dtype=np.int64),
+        images=images,
+        actions=actions,
+        states=states,
+        timestamps=timestamps,
+        episode_lengths=lens,
+        episode_ids=np.arange(n_ep, dtype=np.int64),
         episode_instructions=np.array(instr, dtype=object),
         episode_template_ids=np.array(tids, dtype=object),
         episode_categories=np.array(cats, dtype=object),
@@ -122,37 +136,68 @@ def main():
         frame_episode_ids=frame_episode,
         frame_instructions=frame_instruction,
         frame_task_indices=frame_task_index,
-        fps=np.int64(fps), total_frames=np.int64(int(lens.sum())),
+        fps=np.int64(fps),
+        total_frames=np.int64(int(lens.sum())),
     )
 
     # ---- 数据索引表 ----
     index = []
     for ep in range(n_ep):
         s, e = int(starts[ep]), int(starts[ep + 1])
-        index.append({
-            "episode_id": ep,
-            "instruction": instr[ep],
-            "template_id": tids[ep],
-            "category": cats[ep],
-            "task_index": int(task_indices[ep]),
-            "traj_length": int(lens[ep]),
-            "action_dim": int(actions.shape[1]),
-            "state_dim": int(states.shape[1]),
-            "image_shape": list(images.shape[1:]),
-            "fps": fps,
-            "frame_start": s,
-            "frame_end": e,
-            "final_dist": round(float(d["episode_dist"][ep]), 5),
-            "file": f"episodes/ep{ep:04d}.npz",
-        })
-    with open(os.path.join(args.out, "triplets_index.json"), "w", encoding="utf-8") as f:
-        json.dump({"assign_mode": args.assign_mode, "seed": args.seed,
-                   "num_episodes": n_ep, "total_frames": int(lens.sum()),
-                   "index": index}, f, ensure_ascii=False, indent=2)
-    with open(os.path.join(args.out, "triplets_index.csv"), "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=["episode_id", "instruction", "template_id",
-            "category", "task_index", "traj_length", "action_dim", "state_dim",
-            "fps", "frame_start", "frame_end", "final_dist", "file"])
+        index.append(
+            {
+                "episode_id": ep,
+                "instruction": instr[ep],
+                "template_id": tids[ep],
+                "category": cats[ep],
+                "task_index": int(task_indices[ep]),
+                "traj_length": int(lens[ep]),
+                "action_dim": int(actions.shape[1]),
+                "state_dim": int(states.shape[1]),
+                "image_shape": list(images.shape[1:]),
+                "fps": fps,
+                "frame_start": s,
+                "frame_end": e,
+                "final_dist": round(float(d["episode_dist"][ep]), 5),
+                "file": f"episodes/ep{ep:04d}.npz",
+            }
+        )
+    with open(
+        os.path.join(args.out, "triplets_index.json"), "w", encoding="utf-8"
+    ) as f:
+        json.dump(
+            {
+                "assign_mode": args.assign_mode,
+                "seed": args.seed,
+                "num_episodes": n_ep,
+                "total_frames": int(lens.sum()),
+                "index": index,
+            },
+            f,
+            ensure_ascii=False,
+            indent=2,
+        )
+    with open(
+        os.path.join(args.out, "triplets_index.csv"), "w", newline="", encoding="utf-8"
+    ) as f:
+        w = csv.DictWriter(
+            f,
+            fieldnames=[
+                "episode_id",
+                "instruction",
+                "template_id",
+                "category",
+                "task_index",
+                "traj_length",
+                "action_dim",
+                "state_dim",
+                "fps",
+                "frame_start",
+                "frame_end",
+                "final_dist",
+                "file",
+            ],
+        )
         w.writeheader()
         for row in index:
             w.writerow({k: row[k] for k in w.fieldnames})
@@ -160,10 +205,17 @@ def main():
     # ---- tasks.jsonl（对接 LeRobot task_index）----
     with open(os.path.join(args.out, "tasks.jsonl"), "w", encoding="utf-8") as f:
         for tid in uniq_tids:
-            f.write(json.dumps({"task_index": tid2task[tid],
-                                "template_id": tid,
-                                "instruction": itpl.get_instruction(tid)},
-                               ensure_ascii=False) + "\n")
+            f.write(
+                json.dumps(
+                    {
+                        "task_index": tid2task[tid],
+                        "template_id": tid,
+                        "instruction": itpl.get_instruction(tid),
+                    },
+                    ensure_ascii=False,
+                )
+                + "\n"
+            )
 
     # ---- README ----
     with open(os.path.join(args.out, "README.md"), "w", encoding="utf-8") as f:
@@ -184,8 +236,10 @@ def main():
         )
 
     print(f"[triples] saved {n_ep} episodes / {int(lens.sum())} frames -> {args.out}")
-    print(f"[triples] categories={sorted(set(cats))}, templates={len(set(tids))}, "
-          f"task_indices={len(uniq_tids)}")
+    print(
+        f"[triples] categories={sorted(set(cats))}, templates={len(set(tids))}, "
+        f"task_indices={len(uniq_tids)}"
+    )
 
 
 if __name__ == "__main__":

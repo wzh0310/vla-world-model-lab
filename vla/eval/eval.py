@@ -73,12 +73,14 @@ def parse_args():
     ap = argparse.ArgumentParser(description="OpenVLA 批量闭环评估")
     ap.add_argument("--mode", choices=("finetuned", "zero-shot"), default="finetuned")
     ap.add_argument("--model-dir", default="/data/wzh/robot/models/openvla-7b")
-    ap.add_argument("--adapter", default=None,
-                    help="微调 adapter 目录（finetuned 模式必填）")
+    ap.add_argument(
+        "--adapter", default=None, help="微调 adapter 目录（finetuned 模式必填）"
+    )
     ap.add_argument("--device", default="cuda:0")
     ap.add_argument("--instructions", nargs="+", default=DEFAULT_INSTRUCTIONS)
-    ap.add_argument("--episodes", type=int, default=3,
-                    help="每条指令的回合数（不同 seed）")
+    ap.add_argument(
+        "--episodes", type=int, default=3, help="每条指令的回合数（不同 seed）"
+    )
     ap.add_argument("--max-steps", type=int, default=40)
     ap.add_argument("--scale", type=float, default=0.02)
     ap.add_argument("--seed-base", type=int, default=100)
@@ -132,30 +134,44 @@ def load_policy(args):
         low_cpu_mem_usage=True,
         trust_remote_code=True,
     )
-    unnorm_key = register_norm_stats(model, args.adapter if args.mode == "finetuned" else None)
+    unnorm_key = register_norm_stats(
+        model, args.adapter if args.mode == "finetuned" else None
+    )
     if args.mode == "finetuned":
         if not args.adapter or not os.path.isdir(args.adapter):
-            raise FileNotFoundError(f"finetuned 模式需要 --adapter 目录: {args.adapter}")
+            raise FileNotFoundError(
+                f"finetuned 模式需要 --adapter 目录: {args.adapter}"
+            )
         model = PeftModel.from_pretrained(model, args.adapter)
         trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
-        print(f"[model] PEFT adapter 已加载: {args.adapter} 可训练参数={trainable:,}", flush=True)
+        print(
+            f"[model] PEFT adapter 已加载: {args.adapter} 可训练参数={trainable:,}",
+            flush=True,
+        )
     model.eval()
     vram = torch.cuda.memory_reserved() / 1e9
-    print(f"[model] 模式={args.mode} unnorm_key={unnorm_key} 显存保留={vram:.2f}GB "
-          f"加载耗时={time.perf_counter()-t0:.1f}s", flush=True)
+    print(
+        f"[model] 模式={args.mode} unnorm_key={unnorm_key} 显存保留={vram:.2f}GB "
+        f"加载耗时={time.perf_counter()-t0:.1f}s",
+        flush=True,
+    )
     return processor, model, unnorm_key
 
 
 def make_env(max_steps):
     return PushCubeEnv(
-        obs_mode="both", rgb_preset="demo", render_camera="global_cam",
-        render_mode="rgb_array", randomize_start=False,
+        obs_mode="both",
+        rgb_preset="demo",
+        render_camera="global_cam",
+        render_mode="rgb_array",
+        randomize_start=False,
         max_episode_steps=max_steps,
     )
 
 
-def predict_action(processor, model, unnorm_key, rgb, instruction, scale,
-                   direct_phys=False):
+def predict_action(
+    processor, model, unnorm_key, rgb, instruction, scale, direct_phys=False
+):
     """推理一步。
 
     direct_phys=True（微调模式）：predict_action 用 pushcube_vla 统计量反归一化，
@@ -175,8 +191,12 @@ def predict_action(processor, model, unnorm_key, rgb, instruction, scale,
     if direct_phys:
         r = np.asarray(raw, dtype=np.float64).reshape(-1)[:7]
         return {
-            "mapped_4d": [float(r[0]), float(r[1]), float(r[2]),
-                          float((r[6] + 1.0) / 2.0)],
+            "mapped_4d": [
+                float(r[0]),
+                float(r[1]),
+                float(r[2]),
+                float((r[6] + 1.0) / 2.0),
+            ],
             "raw_7d": [float(v) for v in r],
             "normalized_7d": None,
             "scale_m": None,
@@ -193,7 +213,8 @@ def run_episode(env, processor, model, unnorm_key, instruction, args, seed):
     if img.ndim != 3 or img.shape[-1] != 3 or float(img.max()) <= float(img.min()):
         raise RuntimeError(
             f"观测图像无效 shape={img.shape} max={img.max()} min={img.min()}；"
-            "请先 export MUJOCO_GL=egl 再运行评估")
+            "请先 export MUJOCO_GL=egl 再运行评估"
+        )
     dist0 = float(info["cube_target_dist"])
     dists = [dist0]
     latencies = []
@@ -201,9 +222,15 @@ def run_episode(env, processor, model, unnorm_key, instruction, args, seed):
     steps = 0
     t0 = time.perf_counter()
     for step in range(args.max_steps):
-        rec = predict_action(processor, model, unnorm_key, obs["image"],
-                             instruction, args.scale,
-                             direct_phys=(args.mode == "finetuned"))
+        rec = predict_action(
+            processor,
+            model,
+            unnorm_key,
+            obs["image"],
+            instruction,
+            args.scale,
+            direct_phys=(args.mode == "finetuned"),
+        )
         mapped = np.asarray(rec["mapped_4d"], dtype=np.float64)
         obs, reward, term, trunc, info = env.step(mapped)
         dists.append(float(info["cube_target_dist"]))
@@ -227,9 +254,12 @@ def run_episode(env, processor, model, unnorm_key, instruction, args, seed):
 
 def main():
     args = parse_args()
-    print(f"[eval] 模式={args.mode} 指令数={len(args.instructions)} "
-          f"每指令回合={args.episodes} 最大步数={args.max_steps} "
-          f"量程=±{args.scale}m", flush=True)
+    print(
+        f"[eval] 模式={args.mode} 指令数={len(args.instructions)} "
+        f"每指令回合={args.episodes} 最大步数={args.max_steps} "
+        f"量程=±{args.scale}m",
+        flush=True,
+    )
     processor, model, unnorm_key = load_policy(args)
     env = make_env(args.max_steps)
     results = []
@@ -239,10 +269,13 @@ def main():
             seed = args.seed_base + i * 100 + j
             ep = run_episode(env, processor, model, unnorm_key, instr, args, seed)
             results.append(ep)
-            print(f"[EP] {instr[:38]:<38} seed={seed} "
-                  f"dist {ep['dist_start']:.4f}→{ep['dist_end']:.4f} "
-                  f"(min {ep['dist_min']:.4f}) success={ep['success']} "
-                  f"steps={ep['steps']} {ep['wall_time_s']:.1f}s", flush=True)
+            print(
+                f"[EP] {instr[:38]:<38} seed={seed} "
+                f"dist {ep['dist_start']:.4f}→{ep['dist_end']:.4f} "
+                f"(min {ep['dist_min']:.4f}) success={ep['success']} "
+                f"steps={ep['steps']} {ep['wall_time_s']:.1f}s",
+                flush=True,
+            )
     env.close()
 
     # 按指令聚合
@@ -252,9 +285,12 @@ def main():
         per_instr[instr] = {
             "episodes": len(rows),
             "successes": sum(r["success"] for r in rows),
-            "success_rate": round(sum(r["success"] for r in rows) / max(len(rows), 1), 4),
+            "success_rate": round(
+                sum(r["success"] for r in rows) / max(len(rows), 1), 4
+            ),
             "mean_dist_improvement": round(
-                float(np.mean([r["dist_improvement"] for r in rows])), 6),
+                float(np.mean([r["dist_improvement"] for r in rows])), 6
+            ),
         }
     n = len(results)
     n_succ = sum(r["success"] for r in results)
@@ -263,8 +299,10 @@ def main():
         "unnorm_key": unnorm_key,
         "adapter": args.adapter if args.mode == "finetuned" else None,
         "config": {
-            "max_steps": args.max_steps, "scale_m": args.scale,
-            "episodes_per_instruction": args.episodes, "seed_base": args.seed_base,
+            "max_steps": args.max_steps,
+            "scale_m": args.scale,
+            "episodes_per_instruction": args.episodes,
+            "seed_base": args.seed_base,
         },
         "episodes": results,
         "per_instruction": per_instr,
@@ -272,16 +310,20 @@ def main():
         "total_successes": n_succ,
         "success_rate": round(n_succ / max(n, 1), 4),
         "mean_dist_improvement": round(
-            float(np.mean([r["dist_improvement"] for r in results])), 6),
+            float(np.mean([r["dist_improvement"] for r in results])), 6
+        ),
         "total_wall_s": round(time.perf_counter() - t_start, 2),
     }
     out = args.out or os.path.join(ROOT, "results", "vla_eval", f"{args.mode}.json")
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, "w", encoding="utf-8") as f:
         json.dump(summary, f, ensure_ascii=False, indent=2)
-    print(f"[eval] 完成 模式={args.mode} 成功率={summary['success_rate']} "
-          f"({n_succ}/{n}) 平均距离改善={summary['mean_dist_improvement']}m "
-          f"总耗时={summary['total_wall_s']}s", flush=True)
+    print(
+        f"[eval] 完成 模式={args.mode} 成功率={summary['success_rate']} "
+        f"({n_succ}/{n}) 平均距离改善={summary['mean_dist_improvement']}m "
+        f"总耗时={summary['total_wall_s']}s",
+        flush=True,
+    )
     print(f"[eval] 结果 -> {out}", flush=True)
 
 

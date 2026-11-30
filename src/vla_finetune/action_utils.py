@@ -35,6 +35,10 @@ class ActionNorm:
 
     @classmethod
     def from_json(cls, path: str | Path) -> "ActionNorm":
+        """从 JSON 统计量构造动作归一化器。
+
+        Returns:
+            自身的实例。"""
         with open(path, encoding="utf-8") as f:
             d = json.load(f)
         action = d["action"] if "action" in d else d
@@ -45,8 +49,10 @@ class ActionNorm:
         a = np.asarray(physical, dtype=np.float64)
         unit = np.zeros_like(a)
         unit[..., self.valid] = (
-            2.0 * (a[..., self.valid] - self.lo[self.valid])
-            / np.maximum(self.span[self.valid], self.eps) - 1.0
+            2.0
+            * (a[..., self.valid] - self.lo[self.valid])
+            / np.maximum(self.span[self.valid], self.eps)
+            - 1.0
         )
         return np.clip(unit, -1.0, 1.0)
 
@@ -103,6 +109,10 @@ class ActionTokenizer:
         self.bin_centers = (bins[:-1] + bins[1:]) / 2.0
 
     def encode(self, actions):
+        """把 [-1,1] 连续动作离散化为 OpenVLA 动作 token。
+
+        Returns:
+            np.ndarray: int64 token 编号。"""
         a = np.clip(np.asarray(actions, dtype=np.float64), -1.0, 1.0)
         if a.shape[-1] != self.action_dim:
             raise ValueError(f"动作维度 {a.shape[-1]} != {self.action_dim}")
@@ -111,6 +121,10 @@ class ActionTokenizer:
         return (self.vocab_size - 1 - idx).astype(np.int64)
 
     def decode(self, token_ids):
+        """把动作 token 还原为 bin 中心对应的连续动作。
+
+        Returns:
+            np.ndarray: float32 动作。"""
         ids = np.asarray(token_ids, dtype=np.int64)
         disc = np.clip(self.vocab_size - 1 - ids, 0, len(self.bin_centers) - 1)
         return self.bin_centers[disc]

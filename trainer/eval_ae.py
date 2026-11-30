@@ -5,6 +5,7 @@
 用法（vla 环境）：
   python trainer/eval_ae.py --ckpt outputs/checkpoints/ae_step004000.pt --num-samples 200
 """
+
 import argparse
 import glob
 import os
@@ -31,7 +32,9 @@ def psnr(mse: float) -> float:
 def parse_args():
     ap = argparse.ArgumentParser()
     ap.add_argument("--ckpt", default=None, help="检查点路径；不传则自动选 step 最大的")
-    ap.add_argument("--data", default=os.path.join(ROOT, "outputs/data/trajectories.h5"))
+    ap.add_argument(
+        "--data", default=os.path.join(ROOT, "outputs/data/trajectories.h5")
+    )
     ap.add_argument("--num-samples", type=int, default=200)
     ap.add_argument("--out-dir", default=os.path.join(ROOT, "outputs/ae_eval"))
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
@@ -42,7 +45,9 @@ def main():
     args = parse_args()
     ckpt = args.ckpt
     if ckpt is None:
-        candidates = sorted(glob.glob(os.path.join(ROOT, "outputs/checkpoints/ae_step*.pt")))
+        candidates = sorted(
+            glob.glob(os.path.join(ROOT, "outputs/checkpoints/ae_step*.pt"))
+        )
         best = os.path.join(ROOT, "outputs/checkpoints/ae_best.pt")
         if os.path.exists(best):
             candidates.append(best)
@@ -73,23 +78,40 @@ def main():
                 vis_frames.append((x[:8].cpu(), recon[:8].cpu()))
 
     mses, psnrs = np.array(mses), np.array(psnrs)
-    print(f"[EVAL] 样本数={n}  MSE 均值={mses.mean():.6f}  中位数={np.median(mses):.6f}")
-    print(f"[EVAL] PSNR 均值={psnrs.mean():.2f} dB  中位数={np.median(psnrs):.2f} dB  "
-          f"最小={psnrs.min():.2f} dB")
+    print(
+        f"[EVAL] 样本数={n}  MSE 均值={mses.mean():.6f}  中位数={np.median(mses):.6f}"
+    )
+    print(
+        f"[EVAL] PSNR 均值={psnrs.mean():.2f} dB  中位数={np.median(psnrs):.2f} dB  "
+        f"最小={psnrs.min():.2f} dB"
+    )
 
     os.makedirs(args.out_dir, exist_ok=True)
     for gi, (orig, rec) in enumerate(vis_frames):
-        grid = make_grid(torch.cat([orig, rec], dim=0), nrow=8,
-                         normalize=True, value_range=(-1, 1), pad_value=0.3)
+        grid = make_grid(
+            torch.cat([orig, rec], dim=0),
+            nrow=8,
+            normalize=True,
+            value_range=(-1, 1),
+            pad_value=0.3,
+        )
         path = os.path.join(args.out_dir, f"recon_compare_{gi}.png")
         save_image(grid, path)
         print(f"[EVAL] 对比图: {path}")
 
-    metrics = {"checkpoint": ckpt, "step": state.get("step"), "latent_dim": latent_dim,
-               "num_samples": n, "mse_mean": float(mses.mean()),
-               "mse_median": float(np.median(mses)), "psnr_mean": float(psnrs.mean()),
-               "psnr_median": float(np.median(psnrs)), "psnr_min": float(psnrs.min())}
+    metrics = {
+        "checkpoint": ckpt,
+        "step": state.get("step"),
+        "latent_dim": latent_dim,
+        "num_samples": n,
+        "mse_mean": float(mses.mean()),
+        "mse_median": float(np.median(mses)),
+        "psnr_mean": float(psnrs.mean()),
+        "psnr_median": float(np.median(psnrs)),
+        "psnr_min": float(psnrs.min()),
+    }
     import json
+
     json_path = os.path.join(args.out_dir, "ae_metrics.json")
     with open(json_path, "w", encoding="utf-8") as f:
         json.dump(metrics, f, indent=2, ensure_ascii=False)

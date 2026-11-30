@@ -29,7 +29,12 @@ _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-from vla_finetune.utils.runtime import PipelineError, emit_error, load_config, run_script  # noqa: E402
+from vla_finetune.utils.runtime import (
+    PipelineError,
+    emit_error,
+    load_config,
+    run_script,
+)  # noqa: E402
 
 FACADE = {
     "train": "vla_finetune/train.py",
@@ -72,8 +77,13 @@ def parse_args() -> argparse.Namespace:
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     ap.add_argument("--config", required=True, help="运行配置 YAML 路径")
-    ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
-                    help="覆盖配置字段（可多次，支持点分路径）")
+    ap.add_argument(
+        "--set",
+        action="append",
+        default=[],
+        metavar="KEY=VALUE",
+        help="覆盖配置字段（可多次，支持点分路径）",
+    )
     ap.add_argument("--dry-run", action="store_true", help="只打印命令不执行")
     return ap.parse_args()
 

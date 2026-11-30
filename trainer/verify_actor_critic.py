@@ -16,6 +16,7 @@
       --ckpt outputs/abl2_stoch48/checkpoints/wm_best.pt \
       --data outputs/data/trajectories.h5
 """
+
 import argparse
 import os
 import sys
@@ -33,8 +34,13 @@ from models.actor_critic import build_from_world_model, ActionScaler
 
 def parse_args():
     ap = argparse.ArgumentParser(description="隐空间策略想象 rollout 基础验证")
-    ap.add_argument("--ckpt", default=os.path.join(ROOT, "outputs/abl2_stoch48/checkpoints/wm_best.pt"))
-    ap.add_argument("--data", default=os.path.join(ROOT, "outputs/data/trajectories.h5"))
+    ap.add_argument(
+        "--ckpt",
+        default=os.path.join(ROOT, "outputs/abl2_stoch48/checkpoints/wm_best.pt"),
+    )
+    ap.add_argument(
+        "--data", default=os.path.join(ROOT, "outputs/data/trajectories.h5")
+    )
     ap.add_argument("--traj", default=None, help="指定轨迹 key；默认取数据集第一个")
     ap.add_argument("--warmup", type=int, default=3, help="后验热身帧数 K")
     ap.add_argument("--horizon", type=int, default=10, help="想象步数 H")
@@ -48,10 +54,16 @@ def load_trajectory(hdf5_path, device, key=None):
     with h5py.File(hdf5_path, "r") as f:
         if key is None:
             key = next(k for k in f.keys() if isinstance(f[k], h5py.Group))
-        low = torch.as_tensor(np.asarray(f.attrs["action_low"], np.float32), device=device)
-        high = torch.as_tensor(np.asarray(f.attrs["action_high"], np.float32), device=device)
+        low = torch.as_tensor(
+            np.asarray(f.attrs["action_low"], np.float32), device=device
+        )
+        high = torch.as_tensor(
+            np.asarray(f.attrs["action_high"], np.float32), device=device
+        )
         span = torch.where(high == low, torch.ones_like(high), high - low)
-        raw = torch.from_numpy(f[key]["images"][:]).permute(0, 3, 1, 2).float().to(device)
+        raw = (
+            torch.from_numpy(f[key]["images"][:]).permute(0, 3, 1, 2).float().to(device)
+        )
         small = F.interpolate(raw, size=(64, 64), mode="bilinear", align_corners=False)
         imgs = small / 127.5 - 1.0
         acts = torch.as_tensor(f[key]["actions"][:], dtype=torch.float32, device=device)
@@ -64,7 +76,7 @@ def posterior_start(wm, imgs, acts, K):
     """用前 K 帧真实图像 + 动作 doing observe，得到想象起点的 RSSM 状态。"""
     state = wm.rssm.initial_state(1, device=wm.device)
     for t in range(K):
-        embed = wm._encode(imgs[t].unsqueeze(0))         # (1, latent)
+        embed = wm._encode(imgs[t].unsqueeze(0))  # (1, latent)
         state, _ = wm.rssm.observe(state, acts[t].unsqueeze(0), embed)
     return state
 
@@ -77,12 +89,13 @@ def main():
 
     # 1) 加载世界模型 + 读取真实隐维度
     wm = WorldModel.from_checkpoint(args.ckpt, device=str(dev))
-    Fdim = wm.feat_dim                                   # 严格对齐 RSSM
+    Fdim = wm.feat_dim  # 严格对齐 RSSM
 
     # 2) 策略网络：随机初始化，维度来自 wm
     ac = build_from_world_model(wm).to(dev)
     scaler = ActionScaler.from_arrays(
-        [-0.02, -0.02, -0.02, 0.0], [0.02, 0.02, 0.02, 1.0], device=dev)
+        [-0.02, -0.02, -0.02, 0.0], [0.02, 0.02, 0.02, 1.0], device=dev
+    )
 
     # 3) 真实轨迹建立后验起点
     key, imgs, acts, low, high = load_trajectory(args.data, dev, args.traj)
@@ -90,27 +103,34 @@ def main():
     if imgs.shape[0] < K + 1:
         raise ValueError(f"轨迹 {key} 长度 {imgs.shape[0]} 不足以热身 {K} 帧")
     state = posterior_start(wm, imgs, acts, K)
-    print(f"[VERIFY] 轨迹={key} 隐维度={Fdim} 热身={K}帧 想象={args.horizon}步 设备={dev}", flush=True)
+    print(
+        f"[VERIFY] 轨迹={key} 隐维度={Fdim} 热身={K}帧 想象={args.horizon}步 设备={dev}",
+        flush=True,
+    )
 
     # 4) 纯想象 rollout：逐步输出动作（不接真实图像）
     act_list, val_list = [], []
     for t in range(args.horizon):
-        feat = wm.rssm.get_feature(state)                 # (1, Fdim)
-        mu, log_std = ac.actor(feat)                      # 分布参数
-        act = ac.actor.sample(feat)                       # 采样动作 [-1,1]
-        val = ac.values(feat)                             # 状态价值
+        feat = wm.rssm.get_feature(state)  # (1, Fdim)
+        mu, log_std = ac.actor(feat)  # 分布参数
+        act = ac.actor.sample(feat)  # 采样动作 [-1,1]
+        val = ac.values(feat)  # 状态价值
         assert act.shape == (1, 4), act.shape
         assert val.shape == (1,), val.shape
-        real = scaler.to_env(act)                         # 映射回真实范围
+        real = scaler.to_env(act)  # 映射回真实范围
         assert real.shape == (1, 4)
-        assert real[:, :3].abs().max().item() <= 0.02 + 1e-6, "位置动作超出 [-0.02,0.02]"
-        assert real[:, 3].min().item() >= -1e-6 and real[:, 3].max().item() <= 1.0 + 1e-6
+        assert (
+            real[:, :3].abs().max().item() <= 0.02 + 1e-6
+        ), "位置动作超出 [-0.02,0.02]"
+        assert (
+            real[:, 3].min().item() >= -1e-6 and real[:, 3].max().item() <= 1.0 + 1e-6
+        )
         act_list.append(act.detach())
         val_list.append(val.detach())
         state, _ = wm.rssm.imagine_step(state, act, sample=True)
 
-    acts_out = torch.cat(act_list, 0)                     # (H,4)
-    vals_out = torch.cat(val_list, 0)                     # (H,)
+    acts_out = torch.cat(act_list, 0)  # (H,4)
+    vals_out = torch.cat(val_list, 0)  # (H,)
     assert acts_out.shape == (args.horizon, 4)
     assert acts_out.abs().max().item() <= 1.0 + 1e-6
 
@@ -133,12 +153,20 @@ def main():
         total.backward()
         grads = [p.grad for p in ac.parameters() if p.grad is not None]
         assert grads and any(g.abs().sum().item() > 0 for g in grads), "策略参数无梯度"
-        print(f"[VERIFY] 梯度链路 OK：{len(grads)}/{sum(1 for _ in ac.parameters())} 个参数收到非零梯度", flush=True)
+        print(
+            f"[VERIFY] 梯度链路 OK：{len(grads)}/{sum(1 for _ in ac.parameters())} 个参数收到非零梯度",
+            flush=True,
+        )
 
-    print(f"[VERIFY] 想象 rollout OK：{args.horizon} 步动作 shape={tuple(acts_out.shape)} "
-          f"范围=[{acts_out.min():.3f},{acts_out.max():.3f}] 价值 shape={tuple(vals_out.shape)} "
-          f"策略参数量={ac.count_parameters():,}", flush=True)
-    print(f"[VERIFY] 前3步归一化动作:\n{acts_out[:3].cpu().numpy().round(3)}", flush=True)
+    print(
+        f"[VERIFY] 想象 rollout OK：{args.horizon} 步动作 shape={tuple(acts_out.shape)} "
+        f"范围=[{acts_out.min():.3f},{acts_out.max():.3f}] 价值 shape={tuple(vals_out.shape)} "
+        f"策略参数量={ac.count_parameters():,}",
+        flush=True,
+    )
+    print(
+        f"[VERIFY] 前3步归一化动作:\n{acts_out[:3].cpu().numpy().round(3)}", flush=True
+    )
     print("ACTOR_CRITIC_IMAGINATION_OK", flush=True)
 
 

@@ -61,40 +61,75 @@ LORA_TARGET_PATTERN = (
 def parse_args():
     ap = argparse.ArgumentParser(description="OpenVLA QLoRA 微调（Trainer API）")
     ap.add_argument("--config", default="vla/configs/trainer_lora.yaml")
-    ap.add_argument("--smoke", action="store_true",
-                    help="用 1% 数据跑通训练全流程并记录每步 loss")
-    ap.add_argument("--smoke-warmup", type=int, default=None,
-                    help="smoke 时覆盖 warmup_steps，便于短程观察 loss 下降")
-    ap.add_argument("--smoke-steps", type=int, default=20,
-                    help="smoke 最大 optimizer 步数")
+    ap.add_argument(
+        "--smoke", action="store_true", help="用 1% 数据跑通训练全流程并记录每步 loss"
+    )
+    ap.add_argument(
+        "--smoke-warmup",
+        type=int,
+        default=None,
+        help="smoke 时覆盖 warmup_steps，便于短程观察 loss 下降",
+    )
+    ap.add_argument(
+        "--smoke-steps", type=int, default=20, help="smoke 最大 optimizer 步数"
+    )
     ap.add_argument("--epochs", type=int, default=None)
     ap.add_argument("--batch-size", type=int, default=None)
-    ap.add_argument("--learning-rate", type=float, default=None,
-                    help="覆盖配置学习率（震荡时降至 1e-4）")
-    ap.add_argument("--max-grad-norm", type=float, default=None,
-                    help="覆盖梯度裁剪阈值（默认 1.0）")
+    ap.add_argument(
+        "--learning-rate",
+        type=float,
+        default=None,
+        help="覆盖配置学习率（震荡时降至 1e-4）",
+    )
+    ap.add_argument(
+        "--max-grad-norm", type=float, default=None, help="覆盖梯度裁剪阈值（默认 1.0）"
+    )
     ap.add_argument("--out-dir", default=None)
-    ap.add_argument("--lora-rank", type=int, default=None,
-                    help="覆盖 LoRA 秩（消融实验用）")
-    ap.add_argument("--lora-alpha", type=int, default=None,
-                    help="覆盖 LoRA alpha（消融实验用）")
-    ap.add_argument("--max-steps", type=int, default=None,
-                    help="覆盖 optimizer 总步数（消融固定预算用）")
-    ap.add_argument("--lr-scheduler", default=None,
-                    help="覆盖学习率调度器（消融对照用，如 constant）")
-    ap.add_argument("--init-adapter", default=None,
-                    help="从已有 adapter 续训（few-shot 跨任务用），加载其 LoRA 权重")
-    ap.add_argument("--hf-dataset", default=None,
-                    help="覆盖 HF 数据集根目录（需含 train/ 与 val/ 子目录）")
-    ap.add_argument("--eval-subset", type=int, default=None,
-                    help="覆盖验证监控子集大小（few-shot 用原任务 val 子集）")
-    ap.add_argument("--eval-steps", type=int, default=None,
-                    help="覆盖 eval_steps；设超大值可跳过 eval（few-shot 直接保存最终 adapter）")
+    ap.add_argument(
+        "--lora-rank", type=int, default=None, help="覆盖 LoRA 秩（消融实验用）"
+    )
+    ap.add_argument(
+        "--lora-alpha", type=int, default=None, help="覆盖 LoRA alpha（消融实验用）"
+    )
+    ap.add_argument(
+        "--max-steps",
+        type=int,
+        default=None,
+        help="覆盖 optimizer 总步数（消融固定预算用）",
+    )
+    ap.add_argument(
+        "--lr-scheduler",
+        default=None,
+        help="覆盖学习率调度器（消融对照用，如 constant）",
+    )
+    ap.add_argument(
+        "--init-adapter",
+        default=None,
+        help="从已有 adapter 续训（few-shot 跨任务用），加载其 LoRA 权重",
+    )
+    ap.add_argument(
+        "--hf-dataset",
+        default=None,
+        help="覆盖 HF 数据集根目录（需含 train/ 与 val/ 子目录）",
+    )
+    ap.add_argument(
+        "--eval-subset",
+        type=int,
+        default=None,
+        help="覆盖验证监控子集大小（few-shot 用原任务 val 子集）",
+    )
+    ap.add_argument(
+        "--eval-steps",
+        type=int,
+        default=None,
+        help="覆盖 eval_steps；设超大值可跳过 eval（few-shot 直接保存最终 adapter）",
+    )
     return ap.parse_args()
 
 
 def load_yaml(path):
     import yaml
+
     with open(path, encoding="utf-8") as f:
         data = yaml.safe_load(f) or {}
     flat = {}
@@ -130,7 +165,9 @@ class BestCheckpointCallback(TrainerCallback):
     （几十 MB），并同步保存 processor 与元信息，规避大权重与 dtype 问题。
     """
 
-    def __init__(self, model, processor, out_dir: Path, meta: dict, eval_every: int = 1):
+    def __init__(
+        self, model, processor, out_dir: Path, meta: dict, eval_every: int = 1
+    ):
         self.model = model
         self.processor = processor
         self.out_dir = Path(out_dir)
@@ -150,13 +187,20 @@ class BestCheckpointCallback(TrainerCallback):
         epoch = float(state.epoch or 0)
         step = int(state.global_step or 0)
         improved = ev < self.best_eval_loss
-        self.history.append({
-            "epoch": round(epoch, 4), "step": step,
-            "eval_loss": round(ev, 6), "improved": bool(improved),
-        })
+        self.history.append(
+            {
+                "epoch": round(epoch, 4),
+                "step": step,
+                "eval_loss": round(ev, 6),
+                "improved": bool(improved),
+            }
+        )
         tag = "IMPROVED" if improved else "not-better"
-        print(f"[checkpoint] eval@epoch={epoch:.2f} step={step} "
-              f"eval_loss={ev:.4f} best={self.best_eval_loss:.4f} [{tag}]", flush=True)
+        print(
+            f"[checkpoint] eval@epoch={epoch:.2f} step={step} "
+            f"eval_loss={ev:.4f} best={self.best_eval_loss:.4f} [{tag}]",
+            flush=True,
+        )
         if improved:
             self.best_eval_loss = ev
             self.best_epoch = epoch
@@ -167,16 +211,20 @@ class BestCheckpointCallback(TrainerCallback):
             m.save_pretrained(str(best_dir))
             self.processor.save_pretrained(str(best_dir))
             meta = dict(self.meta)
-            meta.update({
-                "kind": "best_by_eval_loss",
-                "eval_loss": round(ev, 6),
-                "epoch": round(epoch, 4),
-                "global_step": step,
-            })
+            meta.update(
+                {
+                    "kind": "best_by_eval_loss",
+                    "eval_loss": round(ev, 6),
+                    "epoch": round(epoch, 4),
+                    "global_step": step,
+                }
+            )
             with open(best_dir / "finetune_meta.json", "w", encoding="utf-8") as f:
                 json.dump(meta, f, ensure_ascii=False, indent=2)
             # 每轮刷新一份 JSON 摘要，便于训练中实时查看
-            with open(self.out_dir / "best_checkpoint.json", "w", encoding="utf-8") as f:
+            with open(
+                self.out_dir / "best_checkpoint.json", "w", encoding="utf-8"
+            ) as f:
                 json.dump(meta, f, ensure_ascii=False, indent=2)
             print(f"[checkpoint] 已保存最优权重 -> {best_dir}", flush=True)
 
@@ -246,8 +294,11 @@ def main():
     model.eval()
     n_params = sum(p.numel() for p in model.parameters())
     vram0 = torch.cuda.memory_reserved() / 1e9 if torch.cuda.is_available() else None
-    print(f"[model] 4bit 加载 {time.time()-t0:.1f}s 参数={n_params/1e9:.2f}B "
-          f"显存保留={vram0:.2f}GB", flush=True)
+    print(
+        f"[model] 4bit 加载 {time.time()-t0:.1f}s 参数={n_params/1e9:.2f}B "
+        f"显存保留={vram0:.2f}GB",
+        flush=True,
+    )
 
     # ---- 2) 注册本项目 unnorm_key（训练/推理共用） ----
     norm_stats_path = cfg["norm_stats"]
@@ -276,10 +327,15 @@ def main():
     probe_unit = np.array([[0.1, -0.2, 0.3, 0.0, 0.0, 0.0, -0.4]])
     tok_err = roundtrip_error(tokenizer, probe_unit)
     phys_probe = action_norm.denormalize([0.0, 0.5, -0.5, 0.0])
-    norm_err = float(np.abs(action_norm.normalize(phys_probe) -
-                            np.array([0.0, 0.5, -0.5, 0.0])).max())
-    print(f"[action] token roundtrip err={tok_err:.6f} norm roundtrip err={norm_err:.6f}",
-          flush=True)
+    norm_err = float(
+        np.abs(
+            action_norm.normalize(phys_probe) - np.array([0.0, 0.5, -0.5, 0.0])
+        ).max()
+    )
+    print(
+        f"[action] token roundtrip err={tok_err:.6f} norm roundtrip err={norm_err:.6f}",
+        flush=True,
+    )
 
     # ---- 4) 冻结底座 + LoRA(q/v) ----
     for p in model.parameters():
@@ -296,16 +352,21 @@ def main():
         # few-shot 续训：用 PEFT 官方入口从已有 adapter 加载权重并设为可训练。
         model = PeftModel.from_pretrained(model, args.init_adapter, is_trainable=True)
         trainable_chk = sum(p.numel() for p in model.parameters() if p.requires_grad)
-        print(f"[fewshot] init-adapter={args.init_adapter} 续训加载成功 "
-              f"可训练={trainable_chk:,}", flush=True)
+        print(
+            f"[fewshot] init-adapter={args.init_adapter} 续训加载成功 "
+            f"可训练={trainable_chk:,}",
+            flush=True,
+        )
     else:
         model = get_peft_model(model, lora_cfg)
     if hasattr(model.config, "use_cache"):
         model.config.use_cache = False
     trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
-    print(f"[lora] target=q_proj/v_proj r={cfg['lora_rank']} alpha={cfg['lora_alpha']} "
-          f"dropout={cfg['lora_dropout']} 可训练={trainable:,} ({trainable/n_params*100:.3f}%)",
-          flush=True)
+    print(
+        f"[lora] target=q_proj/v_proj r={cfg['lora_rank']} alpha={cfg['lora_alpha']} "
+        f"dropout={cfg['lora_dropout']} 可训练={trainable:,} ({trainable/n_params*100:.3f}%)",
+        flush=True,
+    )
 
     # ---- 5) 数据集 ----
     train_ds = HFDatasetForTrainer(os.path.join(cfg["hf_dataset"], "train"))
@@ -333,8 +394,11 @@ def main():
     warmup = cfg["warmup_steps"]
     if args.smoke and args.smoke_warmup is not None:
         warmup = args.smoke_warmup
-        print(f"[smoke] warmup_steps 覆盖为 {warmup}（完整训练仍为 "
-              f"{cfg['warmup_steps']}）", flush=True)
+        print(
+            f"[smoke] warmup_steps 覆盖为 {warmup}（完整训练仍为 "
+            f"{cfg['warmup_steps']}）",
+            flush=True,
+        )
     targs = TrainingArguments(
         output_dir=str(out_dir / "trainer_ckpt"),
         per_device_train_batch_size=int(cfg["batch_size"]),
@@ -353,11 +417,14 @@ def main():
         report_to=[],
         remove_unused_columns=False,
         dataloader_num_workers=0,
-        bf16=False,   # 4bit + fp16 视觉输入；关闭 autocast 避免 dtype 冲突
+        bf16=False,  # 4bit + fp16 视觉输入；关闭 autocast 避免 dtype 冲突
         fp16=False,
         seed=seed,
-        max_steps=args.max_steps if args.max_steps is not None
-        else (args.smoke_steps if args.smoke else -1),
+        max_steps=(
+            args.max_steps
+            if args.max_steps is not None
+            else (args.smoke_steps if args.smoke else -1)
+        ),
     )
     trainer = QLoRATrainer(
         model=model,
@@ -370,36 +437,54 @@ def main():
     best_cb = None
     if not args.smoke:
         best_cb = BestCheckpointCallback(
-            model=model, processor=processor, out_dir=out_dir,
+            model=model,
+            processor=processor,
+            out_dir=out_dir,
             meta={
                 "model_dir": model_dir,
                 "quant": "int4-nf4",
                 "unnorm_key": unnorm_key,
                 "action_dim": int(cfg["action_dim"]),
                 "prompt_template": "In: What action should the robot take to {instruction}?\\nOut:",
-                "lora": {"rank": cfg["lora_rank"], "alpha": cfg["lora_alpha"],
-                         "dropout": cfg["lora_dropout"], "target": LORA_TARGET_PATTERN},
+                "lora": {
+                    "rank": cfg["lora_rank"],
+                    "alpha": cfg["lora_alpha"],
+                    "dropout": cfg["lora_dropout"],
+                    "target": LORA_TARGET_PATTERN,
+                },
                 "norm_stats": {"min": lo, "max": hi},
                 "learning_rate": float(cfg["learning_rate"]),
                 "max_grad_norm": float(cfg["max_grad_norm"]),
             },
         )
         trainer.add_callback(best_cb)
-        print(f"[checkpoint] 每 {cfg.get('eval_steps', 64)} 步评估，"
-              f"保留 eval_loss 最低的 adapter -> {out_dir / 'best_adapter'}", flush=True)
+        print(
+            f"[checkpoint] 每 {cfg.get('eval_steps', 64)} 步评估，"
+            f"保留 eval_loss 最低的 adapter -> {out_dir / 'best_adapter'}",
+            flush=True,
+        )
 
     # ---- 7) 训练（记录每步 loss） ----
-    print(f"[train] 开始 epochs={cfg['epochs']} bs={cfg['batch_size']} "
-          f"accum={cfg['grad_accum']} lr={cfg['learning_rate']} warmup={warmup}", flush=True)
+    print(
+        f"[train] 开始 epochs={cfg['epochs']} bs={cfg['batch_size']} "
+        f"accum={cfg['grad_accum']} lr={cfg['learning_rate']} warmup={warmup}",
+        flush=True,
+    )
     started = time.time()
     result = trainer.train()
     hist = [h for h in trainer.state.log_history if "loss" in h]
     losses = [float(h["loss"]) for h in hist]
-    print(f"[train] 完成 steps={trainer.state.global_step} "
-          f"耗时={time.time()-started:.1f}s loss步数={len(losses)}", flush=True)
+    print(
+        f"[train] 完成 steps={trainer.state.global_step} "
+        f"耗时={time.time()-started:.1f}s loss步数={len(losses)}",
+        flush=True,
+    )
     if losses:
-        print(f"[train] loss 首={losses[0]:.4f} 末={losses[-1]:.4f} "
-              f"最小={min(losses):.4f}", flush=True)
+        print(
+            f"[train] loss 首={losses[0]:.4f} 末={losses[-1]:.4f} "
+            f"最小={min(losses):.4f}",
+            flush=True,
+        )
 
     # ---- 8) 验证 loss（不更新参数） ----
     eval_metrics = trainer.evaluate()
@@ -415,8 +500,12 @@ def main():
         "unnorm_key": unnorm_key,
         "action_dim": int(cfg["action_dim"]),
         "prompt_template": "In: What action should the robot take to {instruction}?\\nOut:",
-        "lora": {"rank": cfg["lora_rank"], "alpha": cfg["lora_alpha"],
-                 "dropout": cfg["lora_dropout"], "target": LORA_TARGET_PATTERN},
+        "lora": {
+            "rank": cfg["lora_rank"],
+            "alpha": cfg["lora_alpha"],
+            "dropout": cfg["lora_dropout"],
+            "target": LORA_TARGET_PATTERN,
+        },
         "norm_stats": {"min": lo, "max": hi},
     }
     with open(adapter_dir / "finetune_meta.json", "w", encoding="utf-8") as f:
@@ -426,15 +515,29 @@ def main():
         "mode": "smoke" if args.smoke else "full",
         "smoke_note": smoke_note,
         "eval_note": eval_note,
-        "config": {k: cfg[k] for k in ("learning_rate", "batch_size", "grad_accum",
-                                       "epochs", "warmup_steps", "lora_rank",
-                                       "lora_alpha", "lora_dropout", "max_grad_norm")},
+        "config": {
+            k: cfg[k]
+            for k in (
+                "learning_rate",
+                "batch_size",
+                "grad_accum",
+                "epochs",
+                "warmup_steps",
+                "lora_rank",
+                "lora_alpha",
+                "lora_dropout",
+                "max_grad_norm",
+            )
+        },
         "warmup_effective": warmup,
         "n_params_b": round(n_params / 1e9, 3),
         "trainable_params": trainable,
         "vram_reserved_gb_before": round(vram0, 3) if vram0 else None,
-        "vram_reserved_gb_after": round(torch.cuda.memory_reserved() / 1e9, 3)
-        if torch.cuda.is_available() else None,
+        "vram_reserved_gb_after": (
+            round(torch.cuda.memory_reserved() / 1e9, 3)
+            if torch.cuda.is_available()
+            else None
+        ),
         "token_roundtrip_error": tok_err,
         "norm_roundtrip_error": norm_err,
         "steps": trainer.state.global_step,
@@ -446,14 +549,17 @@ def main():
         "adapter": str(adapter_dir),
         "best_checkpoint": {
             "eval_loss": round(best_cb.best_eval_loss, 6) if best_cb else None,
-            "epoch": round(best_cb.best_epoch, 4) if best_cb and best_cb.best_epoch else None,
+            "epoch": (
+                round(best_cb.best_epoch, 4) if best_cb and best_cb.best_epoch else None
+            ),
             "global_step": best_cb.best_step if best_cb else None,
             "eval_history": best_cb.history if best_cb else [],
             "path": str(out_dir / "best_adapter") if best_cb else None,
         },
     }
-    out_file = out_dir / ("trainer_smoke_result.json" if args.smoke
-                          else "trainer_train_result.json")
+    out_file = out_dir / (
+        "trainer_smoke_result.json" if args.smoke else "trainer_train_result.json"
+    )
     with open(out_file, "w", encoding="utf-8") as f:
         json.dump(out_rec, f, ensure_ascii=False, indent=2)
     print(f"[done] 结果 -> {out_file}", flush=True)

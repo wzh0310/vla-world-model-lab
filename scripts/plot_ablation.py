@@ -12,11 +12,13 @@
   ablation_reward.png         奖励预测器消融（想象奖励 + 真实指标对比）
   generalization_compare.png  泛化测试（想象策略 vs 已有算法基准）
 """
+
 import json
 import os
 
-import numpy as np
 import matplotlib
+import numpy as np
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
@@ -25,18 +27,20 @@ RES = os.path.join(ROOT, "results")
 os.makedirs(RES, exist_ok=True)
 
 # 统一风格
-plt.rcParams.update({
-    "font.size": 11,
-    "axes.titlesize": 13,
-    "axes.labelsize": 11,
-    "legend.fontsize": 9,
-    "figure.dpi": 150,
-    "savefig.dpi": 200,
-    "axes.grid": True,
-    "grid.alpha": 0.3,
-    "axes.spines.top": False,
-    "axes.spines.right": False,
-})
+plt.rcParams.update(
+    {
+        "font.size": 11,
+        "axes.titlesize": 13,
+        "axes.labelsize": 11,
+        "legend.fontsize": 9,
+        "figure.dpi": 150,
+        "savefig.dpi": 200,
+        "axes.grid": True,
+        "grid.alpha": 0.3,
+        "axes.spines.top": False,
+        "axes.spines.right": False,
+    }
+)
 BLUE = "#1f77b4"
 RED = "#d62728"
 GREEN = "#2ca02c"
@@ -82,27 +86,30 @@ succs = [e["success_rate"] * 100 for e in evals_h]
 rewards = [e["mean_reward"] for e in evals_h]
 x = np.arange(len(horizons))
 w = 0.35
-b1 = ax.bar(x - w/2, succs, w, color=BLUE, label="Success rate (%)")
+b1 = ax.bar(x - w / 2, succs, w, color=BLUE, label="Success rate (%)")
 ax2 = ax.twinx()
-b2 = ax2.bar(x + w/2, rewards, w, color=RED, label="Mean reward")
-ax.set_xticks(x); ax.set_xticklabels([f"H={h}" for h in horizons])
+b2 = ax2.bar(x + w / 2, rewards, w, color=RED, label="Mean reward")
+ax.set_xticks(x)
+ax.set_xticklabels([f"H={h}" for h in horizons])
 ax.set_ylabel("Success rate (%)", color=BLUE)
 ax2.set_ylabel("Mean episode reward", color=RED)
 ax.set_title("Real-env performance by horizon")
 ax.set_ylim(-5, 105)
 ax2.grid(False)
-lines = [b1, b2]; ax.legend(lines, [l.get_label() for l in lines], loc="upper left")
+lines = [b1, b2]
+ax.legend(lines, [l.get_label() for l in lines], loc="upper left")
 
 fig.suptitle("Ablation 1: Imagination Horizon", fontsize=14)
 fig.tight_layout()
 out = os.path.join(RES, "ablation_horizon.png")
-fig.savefig(out); plt.close(fig)
+fig.savefig(out)
+plt.close(fig)
 print("[PLOT]", out)
 
 # ---------------------------------------------------------------- 图2：奖励预测器消融
 fig, axes = plt.subplots(1, 3, figsize=(14, 4.4))
 
-s_wm = train_summary("h10")["summary"]      # reward=wm, H=10
+s_wm = train_summary("h10")["summary"]  # reward=wm, H=10
 s_zero = train_summary("norew")["summary"]  # reward=zero, H=10
 e_wm = eval_std("h10")
 e_zero = eval_std("norew")
@@ -117,7 +124,7 @@ bars = ax.bar(labels, imag_rew, color=colors)
 ax.set_title("Imagined reward (training)")
 ax.set_ylabel("Reward (normalized)")
 for b, v in zip(bars, imag_rew):
-    ax.text(b.get_x()+b.get_width()/2, v, f"{v:.3f}", ha="center", va="bottom")
+    ax.text(b.get_x() + b.get_width() / 2, v, f"{v:.3f}", ha="center", va="bottom")
 
 # 探针回报（统一奖励头裁判）
 ax = axes[1]
@@ -126,22 +133,23 @@ bars = ax.bar(labels, probe, color=colors)
 ax.set_title("Probe return (reward-head judge)")
 ax.set_ylabel("Probe return")
 for b, v in zip(bars, probe):
-    ax.text(b.get_x()+b.get_width()/2, v, f"{v:.3f}", ha="center", va="bottom")
+    ax.text(b.get_x() + b.get_width() / 2, v, f"{v:.3f}", ha="center", va="bottom")
 
 # 真实环境成功率
 ax = axes[2]
-succ = [e_wm["success_rate"]*100, e_zero["success_rate"]*100]
+succ = [e_wm["success_rate"] * 100, e_zero["success_rate"] * 100]
 bars = ax.bar(labels, succ, color=colors)
 ax.set_title("Real-env success rate")
 ax.set_ylabel("Success (%)")
 ax.set_ylim(-5, 105)
 for b, v in zip(bars, succ):
-    ax.text(b.get_x()+b.get_width()/2, v, f"{v:.0f}%", ha="center", va="bottom")
+    ax.text(b.get_x() + b.get_width() / 2, v, f"{v:.0f}%", ha="center", va="bottom")
 
 fig.suptitle("Ablation 2: Reward Predictor", fontsize=14)
 fig.tight_layout()
 out = os.path.join(RES, "ablation_reward.png")
-fig.savefig(out); plt.close(fig)
+fig.savefig(out)
+plt.close(fig)
 print("[PLOT]", out)
 
 # ---------------------------------------------------------------- 图3：泛化测试对比
@@ -154,8 +162,8 @@ for r in bench:
         bench_2cm[r["algorithm"]] = r["success_rate"]
 
 names = list(bench_2cm.keys()) + ["WM-imagine"]
-succs = [bench_2cm[n]*100 for n in bench_2cm] + [gen["success_rate"]*100]
-cols = [GRAY]*len(bench_2cm) + [BLUE]
+succs = [bench_2cm[n] * 100 for n in bench_2cm] + [gen["success_rate"] * 100]
+cols = [GRAY] * len(bench_2cm) + [BLUE]
 
 fig, ax = plt.subplots(figsize=(10, 4.6))
 bars = ax.bar(names, succs, color=cols)
@@ -164,17 +172,25 @@ ax.set_ylabel("Success rate (%)")
 ax.set_ylim(-5, 105)
 ax.tick_params(axis="x", rotation=20)
 for b, v in zip(bars, succs):
-    ax.text(b.get_x()+b.get_width()/2, v, f"{v:.0f}%", ha="center", va="bottom", fontsize=9)
+    ax.text(
+        b.get_x() + b.get_width() / 2,
+        v,
+        f"{v:.0f}%",
+        ha="center",
+        va="bottom",
+        fontsize=9,
+    )
 fig.tight_layout()
 out = os.path.join(RES, "generalization_compare.png")
-fig.savefig(out); plt.close(fig)
+fig.savefig(out)
+plt.close(fig)
 print("[PLOT]", out)
 
 # ---------------------------------------------------------------- 汇总表
 summary = {
     "horizon_ablation": [
-        {"horizon": h, "train": train_summary(t)["summary"],
-         "real_eval": eval_std(t)} for h, t in zip(horizons, tags_h)
+        {"horizon": h, "train": train_summary(t)["summary"], "real_eval": eval_std(t)}
+        for h, t in zip(horizons, tags_h)
     ],
     "reward_ablation": {
         "with_reward": {"train": s_wm, "real_eval": e_wm},

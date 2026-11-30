@@ -18,6 +18,7 @@
 用法（vla 环境）：
   python trainer/eval_multistep_full.py --ckpt outputs/wm_tune1/checkpoints/wm_step004000.pt
 """
+
 import argparse
 import json
 import math
@@ -29,6 +30,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from PIL import Image, ImageDraw
@@ -42,12 +44,23 @@ from make_prediction_gif import to_pil
 
 
 def parse_args():
-    ap = argparse.ArgumentParser(description="多步长全面评估（PSNR 衰减 + 奖励误差 + 可视化）")
-    ap.add_argument("--ckpt", default=os.path.join(ROOT, "outputs/wm_tune1/checkpoints/wm_step004000.pt"))
-    ap.add_argument("--data", default=os.path.join(ROOT, "outputs/data/trajectories.h5"))
-    ap.add_argument("--ae-ckpt", default=os.path.join(ROOT, "outputs/checkpoints/ae_best.pt"))
+    ap = argparse.ArgumentParser(
+        description="多步长全面评估（PSNR 衰减 + 奖励误差 + 可视化）"
+    )
+    ap.add_argument(
+        "--ckpt",
+        default=os.path.join(ROOT, "outputs/wm_tune1/checkpoints/wm_step004000.pt"),
+    )
+    ap.add_argument(
+        "--data", default=os.path.join(ROOT, "outputs/data/trajectories.h5")
+    )
+    ap.add_argument(
+        "--ae-ckpt", default=os.path.join(ROOT, "outputs/checkpoints/ae_best.pt")
+    )
     ap.add_argument("--out-dir", default=os.path.join(ROOT, "outputs/wm_tune1"))
-    ap.add_argument("--trajs", default="traj_0002,traj_0007,traj_0011,traj_0015,traj_0020")
+    ap.add_argument(
+        "--trajs", default="traj_0002,traj_0007,traj_0011,traj_0015,traj_0020"
+    )
     ap.add_argument("--starts", default="2,8")
     ap.add_argument("--steps", type=int, default=20)
     ap.add_argument("--key-steps", default="1,5,10,20")
@@ -67,14 +80,20 @@ def load_trajectory_full(hdf5_path, key, image_size, device):
       rews (n,)      float32  归一化奖励 r/10 clamp[-1,1]
     """
     with h5py.File(hdf5_path, "r") as f:
-        low = torch.as_tensor(np.asarray(f.attrs["action_low"], np.float32), device=device)
-        high = torch.as_tensor(np.asarray(f.attrs["action_high"], np.float32), device=device)
+        low = torch.as_tensor(
+            np.asarray(f.attrs["action_low"], np.float32), device=device
+        )
+        high = torch.as_tensor(
+            np.asarray(f.attrs["action_high"], np.float32), device=device
+        )
         span = torch.where(high == low, torch.ones_like(high), high - low)
         images = f[key]["images"][:]
         actions = f[key]["actions"][:]
         rewards = f[key]["rewards"][:]
     raw = torch.from_numpy(images).permute(0, 3, 1, 2).float().to(device)
-    small = F.interpolate(raw, size=(image_size, image_size), mode="bilinear", align_corners=False)
+    small = F.interpolate(
+        raw, size=(image_size, image_size), mode="bilinear", align_corners=False
+    )
     imgs = (small / 127.5 - 1.0).half()
     a_t = torch.as_tensor(actions, dtype=torch.float32, device=device)
     acts = ((a_t - low) / span * 2 - 1).clamp(-1, 1)
@@ -92,12 +111,14 @@ def rollout_from(M, imgs, acts, st, steps, device):
     """从 imgs[st] 建后验起点，做 steps 步开环想象，返回预测帧与预测奖励。"""
     enc, dec, rssm, head = M["enc"], M["dec"], M["rssm"], M["head"]
     e0 = enc(imgs[st].float().unsqueeze(0))[0]
-    init = rssm.observe(rssm.initial_state(1, device=device), acts[st].unsqueeze(0), e0)[0]
-    act_seq = acts[st + 1:st + 1 + steps].unsqueeze(0)     # (1,steps,4)
-    states, _ = rssm.imagine_rollout(init, act_seq)        # 全开环，不接真实图像
-    preds = rssm.decode_rollout(states, dec)[:, 0]        # (steps,3,S,S)
+    init = rssm.observe(
+        rssm.initial_state(1, device=device), acts[st].unsqueeze(0), e0
+    )[0]
+    act_seq = acts[st + 1 : st + 1 + steps].unsqueeze(0)  # (1,steps,4)
+    states, _ = rssm.imagine_rollout(init, act_seq)  # 全开环，不接真实图像
+    preds = rssm.decode_rollout(states, dec)[:, 0]  # (steps,3,S,S)
     feats = torch.stack([rssm.get_feature(s) for s in states])[:, 0]  # (steps,feat)
-    pred_r = head(feats).squeeze(-1)                      # (steps,) 归一化奖励
+    pred_r = head(feats).squeeze(-1)  # (steps,) 归一化奖励
     return preds, pred_r
 
 
@@ -113,8 +134,11 @@ def main():
 
     trajs = [t.strip() for t in args.trajs.split(",") if t.strip()]
     starts = [int(s) for s in args.starts.split(",") if s.strip()]
-    per_step = {"psnr": [[] for _ in range(steps)], "ssim": [[] for _ in range(steps)],
-                "rew_ae": [[] for _ in range(steps)]}   # rew_ae: 预测-真实（归一化尺度）
+    per_step = {
+        "psnr": [[] for _ in range(steps)],
+        "ssim": [[] for _ in range(steps)],
+        "rew_ae": [[] for _ in range(steps)],
+    }  # rew_ae: 预测-真实（归一化尺度）
 
     with torch.no_grad(), h5py.File(args.data, "r") as f:
         avail = set(f.keys())
@@ -123,7 +147,7 @@ def main():
             imgs, acts, rews = load_trajectory_full(args.data, key, 64, args.device)
             n = imgs.shape[0]
             for st in starts:
-                if st + steps >= n:     # 需要 real[st+1 .. st+steps]
+                if st + steps >= n:  # 需要 real[st+1 .. st+steps]
                     continue
                 preds, pred_r = rollout_from(M, imgs, acts, st, steps, args.device)
                 for k in range(steps):
@@ -131,9 +155,13 @@ def main():
                     per_step["psnr"][k].append(psnr_of(preds[k], real_img))
                     a = preds[k].float().clamp(-1, 1).cpu().numpy().transpose(1, 2, 0)
                     b = real_img.clamp(-1, 1).cpu().numpy().transpose(1, 2, 0)
-                    per_step["ssim"][k].append(float(ssim(b, a, channel_axis=2, data_range=2.0)))
+                    per_step["ssim"][k].append(
+                        float(ssim(b, a, channel_axis=2, data_range=2.0))
+                    )
                     real_r = rews[st + 1 + k]
-                    per_step["rew_ae"][k].append((pred_r[k].detach().float() - real_r).item())
+                    per_step["rew_ae"][k].append(
+                        (pred_r[k].detach().float() - real_r).item()
+                    )
         n_eval = len(per_step["psnr"][0]) if per_step["psnr"][0] else 0
 
     if n_eval == 0:
@@ -160,8 +188,13 @@ def main():
             "reward_rmse_raw10x": round(at_step(rew_rmse, k) * 10.0, 4),
         }
     summary = {
-        "ckpt": args.ckpt, "stoch": M["stoch"], "det": M["det"],
-        "n_eval_rollouts": n_eval, "steps": steps, "trajs": trajs, "starts": starts,
+        "ckpt": args.ckpt,
+        "stoch": M["stoch"],
+        "det": M["det"],
+        "n_eval_rollouts": n_eval,
+        "steps": steps,
+        "trajs": trajs,
+        "starts": starts,
         "psnr_mean_by_step": [round(x, 3) for x in psnr_mean],
         "psnr_std_by_step": [round(x, 3) for x in psnr_std],
         "ssim_mean_by_step": [round(x, 4) for x in ssim_mean],
@@ -176,21 +209,33 @@ def main():
     met_dir = os.path.join(args.out_dir, "metrics")
     os.makedirs(vis_dir, exist_ok=True)
     os.makedirs(met_dir, exist_ok=True)
-    with open(os.path.join(met_dir, "multistep_full_eval.json"), "w", encoding="utf-8") as fp:
+    with open(
+        os.path.join(met_dir, "multistep_full_eval.json"), "w", encoding="utf-8"
+    ) as fp:
         json.dump(summary, fp, ensure_ascii=False, indent=2)
     print(f"[FULL] 评估 {n_eval} 条开环 × {steps} 步", flush=True)
     for k in key_steps:
         s = key_summary[f"step{k}"]
-        print(f"[FULL] step{k:>2}: PSNR={s['psnr_db']:.2f}dB SSIM={s['ssim']:.4f} "
-              f"rewMAE(norm)={s['reward_mae_norm']:.4f}", flush=True)
+        print(
+            f"[FULL] step{k:>2}: PSNR={s['psnr_db']:.2f}dB SSIM={s['ssim']:.4f} "
+            f"rewMAE(norm)={s['reward_mae_norm']:.4f}",
+            flush=True,
+        )
     print(f"[FULL] PSNR 1->20 衰减 {summary['psnr_drop_1to20']:.2f}dB", flush=True)
 
     # ---------- 折线图：PSNR / SSIM 随步长衰减（英文标签，容器无中文字体）----------
     xs = np.arange(1, steps + 1)
     fig, ax1 = plt.subplots(figsize=(9, 5))
-    ax1.plot(xs, psnr_mean, color="#d62728", lw=2.0, marker="o", ms=3, label="PSNR (dB)")
-    ax1.fill_between(xs, np.array(psnr_mean) - np.array(psnr_std),
-                     np.array(psnr_mean) + np.array(psnr_std), color="#d62728", alpha=0.15)
+    ax1.plot(
+        xs, psnr_mean, color="#d62728", lw=2.0, marker="o", ms=3, label="PSNR (dB)"
+    )
+    ax1.fill_between(
+        xs,
+        np.array(psnr_mean) - np.array(psnr_std),
+        np.array(psnr_mean) + np.array(psnr_std),
+        color="#d62728",
+        alpha=0.15,
+    )
     ax1.set_xlabel("Prediction step (open-loop)")
     ax1.set_ylabel("PSNR (dB)", color="#d62728")
     ax1.tick_params(axis="y", labelcolor="#d62728")
@@ -214,6 +259,7 @@ def main():
 
     # ---------- 3 组轨迹：真实 vs 20 步预测并排 GIF + 静态网格 ----------
     from torchvision.utils import make_grid, save_image
+
     for key in [t.strip() for t in args.vis_trajs.split(",") if t.strip()]:
         if key not in avail:
             continue
@@ -224,10 +270,15 @@ def main():
             continue
         with torch.no_grad():
             preds, _ = rollout_from(M, imgs, acts, st, steps, args.device)
-        reals = imgs[st + 1:st + 1 + steps].float()
+        reals = imgs[st + 1 : st + 1 + steps].float()
 
-        grid = make_grid(torch.cat([reals, preds], dim=0), nrow=steps,
-                         normalize=True, value_range=(-1, 1), pad_value=0.4)
+        grid = make_grid(
+            torch.cat([reals, preds], dim=0),
+            nrow=steps,
+            normalize=True,
+            value_range=(-1, 1),
+            pad_value=0.4,
+        )
         save_image(grid, os.path.join(vis_dir, f"{key}_compare.png"))
 
         panel, bar = 176, 30
@@ -236,14 +287,22 @@ def main():
             canvas = Image.new("RGB", (panel * 2 + 12, panel + bar), (32, 32, 38))
             d = ImageDraw.Draw(canvas)
             d.text((8, 9), f"{key} REAL  t={k + 1:02d}", fill=(235, 235, 235))
-            d.text((panel + 20, 9), f"PRED t={k + 1:02d}  PSNR={psnr_mean[k]:.1f}dB",
-                   fill=(255, 214, 102))
+            d.text(
+                (panel + 20, 9),
+                f"PRED t={k + 1:02d}  PSNR={psnr_mean[k]:.1f}dB",
+                fill=(255, 214, 102),
+            )
             canvas.paste(to_pil(reals[k], panel), (0, bar))
             canvas.paste(to_pil(preds[k], panel), (panel + 12, bar))
             frames.append(canvas)
-        frames[0].save(os.path.join(vis_dir, f"{key}_20step.gif"),
-                       save_all=True, append_images=frames[1:], duration=260,
-                       loop=0, disposal=2)
+        frames[0].save(
+            os.path.join(vis_dir, f"{key}_20step.gif"),
+            save_all=True,
+            append_images=frames[1:],
+            duration=260,
+            loop=0,
+            disposal=2,
+        )
         print(f"[FULL] 可视化: {key}_20step.gif / {key}_compare.png", flush=True)
     print("[FULL] OK", flush=True)
 

@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
 """生成左/右跨任务评估场景（VLA 基线与 ACT 共用逐字节一致的几何）。"""
+
 import argparse
 import json
 from pathlib import Path
+
 import numpy as np
 
 CUBE = [0.62, -0.12]
@@ -21,13 +23,24 @@ def make_scenes(seed=20261127, jitter=0.006):
         for base in tmpl:
             j = rng.uniform(-jitter, jitter, size=2)
             target = (np.array(base) + j).round(6).tolist()
-            scenes.append({"task": task, "scene_id": sid,
-                           "cube_xy": list(CUBE), "target_xy": target})
+            scenes.append(
+                {
+                    "task": task,
+                    "scene_id": sid,
+                    "cube_xy": list(CUBE),
+                    "target_xy": target,
+                }
+            )
             sid += 1
-    return {"name": "push_cube_left_right_cross_task", "master_seed": seed,
-            "cube_start": CUBE, "jitter_m": jitter,
-            "instruction_map": {"left": "把方块推到左边", "right": "把方块推到右边"},
-            "n_scenes": len(scenes), "scenes": scenes}
+    return {
+        "name": "push_cube_left_right_cross_task",
+        "master_seed": seed,
+        "cube_start": CUBE,
+        "jitter_m": jitter,
+        "instruction_map": {"left": "把方块推到左边", "right": "把方块推到右边"},
+        "n_scenes": len(scenes),
+        "scenes": scenes,
+    }
 
 
 def main():
@@ -36,7 +49,8 @@ def main():
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
     payload = make_scenes(args.seed)
-    out = Path(args.out); out.parent.mkdir(parents=True, exist_ok=True)
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     print("scenes ->", out, "n=", payload["n_scenes"])
     print("CROSS_SCENES_DONE")

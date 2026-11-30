@@ -1,0 +1,48 @@
+{
+  "checkpoint": "/data/wzh/robot/vla-world-model-lab/outputs/wm_finetune_conditioned/checkpoints/best.pt",
+  "test_seed": 2024,
+  "warmup": 3,
+  "horizon": 10,
+  "diff_gain": 40,
+  "note": "同一 warmup 状态 + 相同动作；仅想象阶段切换语言向量。指令为构造语义变体，差异只证明机制响应。",
+  "cases": [
+    {
+      "tid": 19,
+      "start": 18,
+      "instruction_group": 3,
+      "pred_abs_diff": {
+        "default_vs_left": 0.0005054189823567867,
+        "default_vs_right": 0.0005564491730183363,
+        "left_vs_right": 6.366804882418364e-05,
+        "default_vs_far": 0.00039024202851578593
+      }
+    },
+    {
+      "tid": 61,
+      "start": 13,
+      "instruction_group": 1,
+      "pred_abs_diff": {
+        "default_vs_left": 0.00037313622306101024,
+        "default_vs_right": 0.00040929458918981254,
+        "left_vs_right": 4.9881280574481934e-05,
+        "default_vs_far": 0.0002878944796975702
+      }
+    },
+    {
+      "tid": 7,
+      "start": 9,
+      "instruction_group": 3,
+      "pred_abs_diff": {
+        "default_vs_left": 0.00039065690361894667,
+        "default_vs_right": 0.0004297194245737046,
+        "left_vs_right": 5.31684017914813e-05,
+        "default_vs_far": 0.00030053232330828905
+      }
+    }
+  ],
+  "video": "results/lang_demo/instruction_switch.mp4",
+  "charts": [
+    "metrics_comparison.png",
+    "conditioning_pairs.png"
+  ]
+}

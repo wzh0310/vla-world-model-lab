@@ -4,20 +4,25 @@
 
 输出到仓库 results/vla_dataset/ 下（图片入库，npz 数据不入库）。
 """
+
 from __future__ import annotations
 
 import argparse
 import json
 import os
 
-import numpy as np
 import matplotlib
+import numpy as np
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 CAT_COLOR = {
-    "direct": "#2c7fb8", "brief": "#7a5195", "descriptive": "#ef5675",
-    "variant": "#ffa600", "reverse": "#009e73",
+    "direct": "#2c7fb8",
+    "brief": "#7a5195",
+    "descriptive": "#ef5675",
+    "variant": "#ffa600",
+    "reverse": "#009e73",
 }
 
 
@@ -34,7 +39,9 @@ def main():
     imgs, lens = data["images"], data["episode_lengths"]
     tids = [str(x) for x in data["episode_template_ids"]]
     instr = [str(x) for x in data["episode_instructions"]]
-    with open(os.path.join(args.root, "instruction_manifest.json"), encoding="utf-8") as f:
+    with open(
+        os.path.join(args.root, "instruction_manifest.json"), encoding="utf-8"
+    ) as f:
         manifest = json.load(f)
     cats = [a["category"] for a in manifest["assignments"]]
 
@@ -50,11 +57,16 @@ def main():
     for ax, ep in zip(axes.flat, picks):
         frame = imgs[starts[ep]]
         ax.imshow(frame)
-        ax.set_title(f"ep{ep} [{tids[ep]} / {cats[ep]}]\n{instr[ep]}",
-                     fontsize=8, color=CAT_COLOR.get(cats[ep], "#333"))
+        ax.set_title(
+            f"ep{ep} [{tids[ep]} / {cats[ep]}]\n{instr[ep]}",
+            fontsize=8,
+            color=CAT_COLOR.get(cats[ep], "#333"),
+        )
         ax.axis("off")
-    fig.suptitle("PushCube VLA dataset: 25 demos / 20 templates / 5 categories (first-frame check)",
-                 fontsize=14)
+    fig.suptitle(
+        "PushCube VLA dataset: 25 demos / 20 templates / 5 categories (first-frame check)",
+        fontsize=14,
+    )
     plt.tight_layout(rect=[0, 0, 1, 0.96])
     path = os.path.join(out_dir, "vla_dataset_grid.png")
     fig.savefig(path, dpi=110)

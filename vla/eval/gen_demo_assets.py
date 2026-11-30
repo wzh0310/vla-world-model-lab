@@ -7,6 +7,7 @@
   results/vla_demo/basic_demo.gif      基础演示循环动图
 不改动任何已有视频与 meta。
 """
+
 import json
 import subprocess
 import tempfile
@@ -32,9 +33,21 @@ def extract_frames(video: Path, count: int, out: Path):
     out.mkdir(parents=True, exist_ok=True)
     # 用 fps 过滤取帧：先探测总帧数，再按间隔取
     probe = subprocess.run(
-        ["ffprobe", "-v", "error", "-select_streams", "v:0",
-         "-show_entries", "stream=nb_frames", "-of", "default=nw=1:nk=1", str(video)],
-        capture_output=True, text=True, check=False,
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            "stream=nb_frames",
+            "-of",
+            "default=nw=1:nk=1",
+            str(video),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
     )
     nb = probe.stdout.strip()
     dur = None
@@ -50,9 +63,19 @@ def extract_frames(video: Path, count: int, out: Path):
         dur = float(d.get("duration_s", 0))
     if not dur:
         r = subprocess.run(
-            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
-             "-of", "default=nw=1:nk=1", str(video)],
-            capture_output=True, text=True, check=False,
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-show_entries",
+                "format=duration",
+                "-of",
+                "default=nw=1:nk=1",
+                str(video),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
         )
         try:
             dur = float(r.stdout.strip())
@@ -61,8 +84,19 @@ def extract_frames(video: Path, count: int, out: Path):
     ts = [dur * f for f in (0.02, 0.5, 0.95)]
     for i, t in enumerate(ts):
         subprocess.run(
-            ["ffmpeg", "-y", "-v", "error", "-ss", f"{t:.3f}", "-i", str(video),
-             "-frames:v", "1", str(out / f"frame_{i}.png")],
+            [
+                "ffmpeg",
+                "-y",
+                "-v",
+                "error",
+                "-ss",
+                f"{t:.3f}",
+                "-i",
+                str(video),
+                "-frames:v",
+                "1",
+                str(out / f"frame_{i}.png"),
+            ],
             check=False,
         )
 
@@ -74,9 +108,7 @@ def main():
     label_h = 46
     cols = 3
     rows = len(clips)
-    canvas = Image.new(
-        "RGB", (cols * cell_w, rows * (cell_h + label_h)), (24, 24, 28)
-    )
+    canvas = Image.new("RGB", (cols * cell_w, rows * (cell_h + label_h)), (24, 24, 28))
     draw = ImageDraw.Draw(canvas)
     f_small = font(16)
     f_tiny = font(13)
@@ -104,7 +136,12 @@ def main():
             )
             draw.text((10, y0 + cell_h + 4), label, fill=(240, 240, 240), font=f_small)
             draw.text((10, y0 + cell_h + 26), dist, fill=(150, 220, 160), font=f_tiny)
-            draw.text((cols * cell_w - 90, y0 + cell_h + 8), "成功", fill=(120, 230, 140), font=f_small)
+            draw.text(
+                (cols * cell_w - 90, y0 + cell_h + 8),
+                "成功",
+                fill=(120, 230, 140),
+                font=f_small,
+            )
 
     out_png = DEMO / "demo_keyframes.png"
     canvas.save(out_png)
@@ -114,9 +151,19 @@ def main():
     basic = DEMO / "basic_instruction_0_037" / "demo.mp4"
     out_gif = DEMO / "basic_demo.gif"
     subprocess.run(
-        ["ffmpeg", "-y", "-v", "error", "-i", str(basic),
-         "-vf", "fps=10,scale=480:-1:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse",
-         "-loop", "0", str(out_gif)],
+        [
+            "ffmpeg",
+            "-y",
+            "-v",
+            "error",
+            "-i",
+            str(basic),
+            "-vf",
+            "fps=10,scale=480:-1:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse",
+            "-loop",
+            "0",
+            str(out_gif),
+        ],
         check=False,
     )
     print("SAVED", out_gif)

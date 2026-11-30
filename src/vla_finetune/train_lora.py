@@ -54,7 +54,9 @@ def set_seed(seed: int) -> None:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="OpenVLA LoRA 微调（PushCube）")
     parser.add_argument("--config", default="vla/configs/lora_finetune.yaml")
-    parser.add_argument("--smoke", action="store_true", help="只跑一个训练步验证管线贯通")
+    parser.add_argument(
+        "--smoke", action="store_true", help="只跑一个训练步验证管线贯通"
+    )
     parser.add_argument("--batch-size", type=int, default=None)
     parser.add_argument("--epochs", type=int, default=None)
     parser.add_argument("--max-steps", type=int, default=None)
@@ -81,12 +83,18 @@ def main() -> None:
         norm_stats = json.load(f)
 
     train_ds = PushCubeFrameDataset(
-        cfg.train_npz, norm_stats_path=cfg.norm_stats, split="train",
-        with_prompt=True, return_views=False,
+        cfg.train_npz,
+        norm_stats_path=cfg.norm_stats,
+        split="train",
+        with_prompt=True,
+        return_views=False,
     )
     val_ds = PushCubeFrameDataset(
-        cfg.val_npz, norm_stats_path=cfg.norm_stats, split="val",
-        with_prompt=True, return_views=False,
+        cfg.val_npz,
+        norm_stats_path=cfg.norm_stats,
+        split="val",
+        with_prompt=True,
+        return_views=False,
     )
     print(f"[data] train={len(train_ds)} frames, val={len(val_ds)} frames", flush=True)
 
@@ -107,7 +115,10 @@ def main() -> None:
     )
 
     entry = register_custom_norm_stats(model, norm_stats, cfg.unnorm_key)
-    print(f"[norm] registered unnorm_key={cfg.unnorm_key} q01={entry['q01']} q99={entry['q99']}", flush=True)
+    print(
+        f"[norm] registered unnorm_key={cfg.unnorm_key} q01={entry['q01']} q99={entry['q99']}",
+        flush=True,
+    )
 
     tokenizer = ActionTokenizer(
         n_action_bins=int(model.config.n_action_bins),
@@ -116,7 +127,9 @@ def main() -> None:
     )
     # 动作 token 编解码自检（不依赖模型权重）
     probe = np.array([[0.0, 0.5, -0.5, 0.0, 0.0, 0.0, 0.0]])
-    reconstruction_error = float(np.abs(tokenizer.decode(tokenizer.encode(probe)) - probe).max())
+    reconstruction_error = float(
+        np.abs(tokenizer.decode(tokenizer.encode(probe)) - probe).max()
+    )
     print(f"[tokenizer] roundtrip max_err={reconstruction_error:.6f}", flush=True)
 
     model = prepare_for_lora(model, cfg)
@@ -137,8 +150,11 @@ def main() -> None:
             "val": val_metrics,
             "tokenizer_roundtrip_error": reconstruction_error,
             "adapter": adapter_path,
-            "gpu_memory_reserved_gb": round(torch.cuda.memory_reserved() / 1024**3, 3)
-            if torch.cuda.is_available() else None,
+            "gpu_memory_reserved_gb": (
+                round(torch.cuda.memory_reserved() / 1024**3, 3)
+                if torch.cuda.is_available()
+                else None
+            ),
             "elapsed_s": round(time.time() - t0, 2),
         }
         out_file = Path(cfg.out_dir) / "smoke_result.json"

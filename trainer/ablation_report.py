@@ -18,14 +18,16 @@
 
 用法：python trainer/ablation_report.py
 """
+
 import argparse
 import csv
 import json
 import os
 import sys
 
-import numpy as np
 import matplotlib
+import numpy as np
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
@@ -94,7 +96,12 @@ def write_tables(data, out_dir):
         w = csv.writer(f)
         w.writerow(header)
         for r in rows:
-            w.writerow(["" if v is None else round(v, 4) if isinstance(v, float) else v for v in r])
+            w.writerow(
+                [
+                    "" if v is None else round(v, 4) if isinstance(v, float) else v
+                    for v in r
+                ]
+            )
 
     # Markdown
     md_path = os.path.join(out_dir, "ablation_metrics.md")
@@ -123,7 +130,9 @@ def plot_psnr_curves(data, keys, colors, title, save_path, ylim=None):
         s = data[key]
         curve = s.get("psnr_mean_by_step", [])
         xs = np.arange(1, len(curve) + 1)
-        ax.plot(xs, curve, marker="o", ms=3.5, lw=2, color=colors[key], label=LABELS[key])
+        ax.plot(
+            xs, curve, marker="o", ms=3.5, lw=2, color=colors[key], label=LABELS[key]
+        )
     ax.set_xlabel("Open-loop prediction step")
     ax.set_ylabel("PSNR (dB)")
     ax.set_title(title)
@@ -143,39 +152,65 @@ def plot_ssim(data, out_dir):
     for key in ["base", "stoch16", "stoch32"]:
         if key in data:
             c = data[key].get("ssim_mean_by_step", [])
-            axes[0].plot(np.arange(1, len(c) + 1), c, marker="o", ms=3, lw=1.8,
-                         color={"base": "#d62728", "stoch16": "#2ca02c", "stoch32": "#1f77b4"}[key],
-                         label=LABELS[key])
+            axes[0].plot(
+                np.arange(1, len(c) + 1),
+                c,
+                marker="o",
+                ms=3,
+                lw=1.8,
+                color={"base": "#d62728", "stoch16": "#2ca02c", "stoch32": "#1f77b4"}[
+                    key
+                ],
+                label=LABELS[key],
+            )
     axes[0].set_title("SSIM - latent dimension ablation")
-    axes[0].set_xlabel("Step"); axes[0].set_ylabel("SSIM")
-    axes[0].grid(alpha=0.3); axes[0].legend(fontsize=8); axes[0].set_ylim(0, 1)
+    axes[0].set_xlabel("Step")
+    axes[0].set_ylabel("SSIM")
+    axes[0].grid(alpha=0.3)
+    axes[0].legend(fontsize=8)
+    axes[0].set_ylim(0, 1)
     # KL 消融
     for key in ["base", "nokl"]:
         if key in data:
             c = data[key].get("ssim_mean_by_step", [])
-            axes[1].plot(np.arange(1, len(c) + 1), c, marker="o", ms=3, lw=1.8,
-                         color={"base": "#d62728", "nokl": "#9467bd"}[key], label=LABELS[key])
+            axes[1].plot(
+                np.arange(1, len(c) + 1),
+                c,
+                marker="o",
+                ms=3,
+                lw=1.8,
+                color={"base": "#d62728", "nokl": "#9467bd"}[key],
+                label=LABELS[key],
+            )
     axes[1].set_title("SSIM - KL ablation")
-    axes[1].set_xlabel("Step"); axes[1].set_ylabel("SSIM")
-    axes[1].grid(alpha=0.3); axes[1].legend(fontsize=8); axes[1].set_ylim(0, 1)
+    axes[1].set_xlabel("Step")
+    axes[1].set_ylabel("SSIM")
+    axes[1].grid(alpha=0.3)
+    axes[1].legend(fontsize=8)
+    axes[1].set_ylim(0, 1)
     fig.tight_layout()
     p = os.path.join(out_dir, "ssim_compare.png")
-    fig.savefig(p, dpi=140); plt.close(fig)
+    fig.savefig(p, dpi=140)
+    plt.close(fig)
     print(f"[REPORT] 折线图: {p}", flush=True)
 
 
 def plot_stability_bar(data, out_dir):
     keys = [k for k in ["base", "stoch16", "stoch32", "nokl"] if k in data]
-    drop = [data[k].get("psnr_drop_1to20", 0) for k in keys]          # 越小越稳
-    last_ssim = [key_step(data[k], 20, "ssim") or 0 for k in keys]   # 越大越稳
+    drop = [data[k].get("psnr_drop_1to20", 0) for k in keys]  # 越小越稳
+    last_ssim = [key_step(data[k], 20, "ssim") or 0 for k in keys]  # 越大越稳
     x = np.arange(len(keys))
     w = 0.38
     fig, ax1 = plt.subplots(figsize=(9, 5))
-    b1 = ax1.bar(x - w / 2, drop, w, color="#d62728", alpha=0.85, label="PSNR drop 1->20 (dB)")
+    b1 = ax1.bar(
+        x - w / 2, drop, w, color="#d62728", alpha=0.85, label="PSNR drop 1->20 (dB)"
+    )
     ax1.set_ylabel("PSNR drop (dB)", color="#d62728")
     ax1.tick_params(axis="y", labelcolor="#d62728")
     ax2 = ax1.twinx()
-    b2 = ax2.bar(x + w / 2, last_ssim, w, color="#1f77b4", alpha=0.85, label="SSIM @ step20")
+    b2 = ax2.bar(
+        x + w / 2, last_ssim, w, color="#1f77b4", alpha=0.85, label="SSIM @ step20"
+    )
     ax2.set_ylabel("SSIM @ step20", color="#1f77b4")
     ax2.tick_params(axis="y", labelcolor="#1f77b4")
     ax2.set_ylim(0, 1)
@@ -184,11 +219,18 @@ def plot_stability_bar(data, out_dir):
     ax1.set_title("Long-horizon stability comparison")
     ax1.grid(axis="y", alpha=0.2)
     for b in list(b1) + list(b2):
-        ax1.text(b.get_x() + b.get_width() / 2, b.get_height(),
-                 f"{b.get_height():.2f}", ha="center", va="bottom", fontsize=8)
+        ax1.text(
+            b.get_x() + b.get_width() / 2,
+            b.get_height(),
+            f"{b.get_height():.2f}",
+            ha="center",
+            va="bottom",
+            fontsize=8,
+        )
     fig.tight_layout()
     p = os.path.join(out_dir, "stability_bar.png")
-    fig.savefig(p, dpi=140); plt.close(fig)
+    fig.savefig(p, dpi=140)
+    plt.close(fig)
     print(f"[REPORT] 柱状图: {p}", flush=True)
 
 
@@ -199,24 +241,41 @@ def main():
     if not data:
         raise RuntimeError("没有任何评估结果 JSON，请先运行 ablation_eval.sh")
     write_tables(data, args.out_dir)
-    plot_psnr_curves(data, ["base", "stoch16", "stoch32"],
-                     {"base": "#d62728", "stoch16": "#2ca02c", "stoch32": "#1f77b4"},
-                     "PSNR vs horizon - latent dimension ablation",
-                     os.path.join(args.out_dir, "psnr_by_dim.png"))
-    plot_psnr_curves(data, ["base", "nokl"],
-                     {"base": "#d62728", "nokl": "#9467bd"},
-                     "PSNR vs horizon - KL ablation",
-                     os.path.join(args.out_dir, "psnr_by_kl.png"))
+    plot_psnr_curves(
+        data,
+        ["base", "stoch16", "stoch32"],
+        {"base": "#d62728", "stoch16": "#2ca02c", "stoch32": "#1f77b4"},
+        "PSNR vs horizon - latent dimension ablation",
+        os.path.join(args.out_dir, "psnr_by_dim.png"),
+    )
+    plot_psnr_curves(
+        data,
+        ["base", "nokl"],
+        {"base": "#d62728", "nokl": "#9467bd"},
+        "PSNR vs horizon - KL ablation",
+        os.path.join(args.out_dir, "psnr_by_kl.png"),
+    )
     plot_ssim(data, args.out_dir)
     plot_stability_bar(data, args.out_dir)
     # 汇总 JSON 便于文档引用
-    with open(os.path.join(args.out_dir, "ablation_summary.json"), "w", encoding="utf-8") as f:
-        json.dump({k: {"stoch": v.get("stoch"),
-                       "psnr_step1": v.get("psnr_step1"),
-                       "psnr_step20": v.get("psnr_step20"),
-                       "psnr_drop_1to20": v.get("psnr_drop_1to20"),
-                       "key_steps": v.get("key_steps")} for k, v in data.items()},
-                  f, ensure_ascii=False, indent=2)
+    with open(
+        os.path.join(args.out_dir, "ablation_summary.json"), "w", encoding="utf-8"
+    ) as f:
+        json.dump(
+            {
+                k: {
+                    "stoch": v.get("stoch"),
+                    "psnr_step1": v.get("psnr_step1"),
+                    "psnr_step20": v.get("psnr_step20"),
+                    "psnr_drop_1to20": v.get("psnr_drop_1to20"),
+                    "key_steps": v.get("key_steps"),
+                }
+                for k, v in data.items()
+            },
+            f,
+            ensure_ascii=False,
+            indent=2,
+        )
     print("[REPORT] OK", flush=True)
 
 

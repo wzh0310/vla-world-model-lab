@@ -64,7 +64,9 @@ def stratified_split(rows, n_val=5, seed=42):
         val_ids.append(int(cand[0]))
     val_ids = sorted(val_ids)[:n_val]
     val_set = set(val_ids)
-    train_ids = [int(r["episode_id"]) for r in rows if int(r["episode_id"]) not in val_set]
+    train_ids = [
+        int(r["episode_id"]) for r in rows if int(r["episode_id"]) not in val_set
+    ]
     return train_ids, val_ids
 
 
@@ -99,7 +101,9 @@ def normalize_actions(actions, lo, hi, span):
     out = np.zeros_like(actions, dtype=np.float32)
     for j in range(actions.shape[1]):
         if span[j] > 1e-8:
-            out[:, j] = (2.0 * (actions[:, j] - lo[j]) / span[j] - 1.0).astype(np.float32)
+            out[:, j] = (2.0 * (actions[:, j] - lo[j]) / span[j] - 1.0).astype(
+                np.float32
+            )
     return out
 
 
@@ -140,8 +144,12 @@ def build_split_arrays(arrays, rows, episode_ids):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--src", default="/data/wzh/robot/datasets/vla_pushcube_25/triplets")
-    ap.add_argument("--out", default="/data/wzh/robot/datasets/vla_pushcube_25/preprocessed")
+    ap.add_argument(
+        "--src", default="/data/wzh/robot/datasets/vla_pushcube_25/triplets"
+    )
+    ap.add_argument(
+        "--out", default="/data/wzh/robot/datasets/vla_pushcube_25/preprocessed"
+    )
     ap.add_argument("--n-val", type=int, default=5)
     ap.add_argument("--seed", type=int, default=42)
     args = ap.parse_args()
@@ -152,15 +160,19 @@ def main():
 
     # 图像预处理（全数据集统一口径）
     images = preprocess_images(arrays["images"])
-    print(f"[图像] {images.shape}, dtype={images.dtype}, "
-          f"范围=[{images.min():.4f}, {images.max():.4f}]")
+    print(
+        f"[图像] {images.shape}, dtype={images.dtype}, "
+        f"范围=[{images.min():.4f}, {images.max():.4f}]"
+    )
 
     # 动作归一化：统计基于全数据集（训练/验证共用同一参数，避免数据泄漏）
     raw_actions = arrays["actions"].astype(np.float64)
     lo, hi, span, const_dims = compute_action_stats(raw_actions)
     actions = normalize_actions(raw_actions, lo, hi, span)
-    print(f"[动作] {actions.shape}, 范围=[{actions.min():.4f}, {actions.max():.4f}], "
-          f"常量维={const_dims}")
+    print(
+        f"[动作] {actions.shape}, 范围=[{actions.min():.4f}, {actions.max():.4f}], "
+        f"常量维={const_dims}"
+    )
 
     # 分层划分
     train_ids, val_ids = stratified_split(rows, args.n_val, args.seed)
@@ -177,9 +189,7 @@ def main():
         for eid in sorted(ids):
             img_idx.extend(range(int(starts[eid]), int(starts[eid + 1])))
         pack["images"] = images[img_idx]
-        pack["actions"] = normalize_actions(
-            raw_actions[img_idx], lo, hi, span
-        )
+        pack["actions"] = normalize_actions(raw_actions[img_idx], lo, hi, span)
         np.savez_compressed(os.path.join(args.out, f"{name}.npz"), **pack)
         print(f"[写出] {name}.npz: {len(pack['images'])} 帧")
 

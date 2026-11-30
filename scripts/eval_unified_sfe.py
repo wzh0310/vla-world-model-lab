@@ -13,6 +13,7 @@
   python eval_unified_sfe.py --group wm --pct 10 --episodes 30
   python eval_unified_sfe.py --all --episodes 30 --out <results.json>
 """
+
 import argparse
 import os
 import sys
@@ -37,18 +38,25 @@ def eval_ppo(step, n_episodes, seed0, max_steps):
     if ZOO not in sys.path:
         sys.path.insert(0, ZOO)
     from envs.paths import setup_sys_path, renderer_env
+
     for k, v in renderer_env().items():
         os.environ.setdefault(k, v)
     setup_sys_path()
     from stable_baselines3 import PPO
     import gymnasium as gym
     import pushcube_envs  # noqa
+
     path = f"/data/wzh/robot/outputs/ppo_vision/full_2m/checkpoints/vision_ppo_{step}_steps.zip"
     if not os.path.exists(path):
         raise FileNotFoundError(path)
     model = PPO.load(path, device="cuda")
-    env = gym.make("PushCube-v0", obs_mode="rgb", rgb_preset="train",
-                   randomize_start=False, disable_env_checker=True)
+    env = gym.make(
+        "PushCube-v0",
+        obs_mode="rgb",
+        rgb_preset="train",
+        randomize_start=False,
+        disable_env_checker=True,
+    )
     rewards, dists, succs = [], [], []
     for ep in range(n_episodes):
         obs, _ = env.reset(seed=seed0 + ep)
@@ -59,14 +67,16 @@ def eval_ppo(step, n_episodes, seed0, max_steps):
             a, _ = model.predict(st, deterministic=True)
             a = np.asarray(a).reshape(-1)
             obs, r, term, trunc, info = env.step(a)
-            frames.append(obs); frames = frames[-4:]
+            frames.append(obs)
+            frames = frames[-4:]
             total_r += float(r)
             success = success or bool(info.get("success", False))
             if term or trunc:
                 break
         cube = env.unwrapped.data.xpos[env.unwrapped._cube_body]
         dist = float(np.linalg.norm(cube[:2] - TARGET))
-        rewards.append(total_r); dists.append(dist)
+        rewards.append(total_r)
+        dists.append(dist)
         succs.append(bool(success or dist < SUCCESS_TH))
     env.close()
     return _summary(rewards, dists, succs, n_episodes)
@@ -79,10 +89,16 @@ def load_wm_components(pct, device):
     from models.rssm import RSSM
     from models.actor_critic import ActorCritic, ActionScaler
 
-    pol = torch.load(f"{WMLAB}/outputs/sfe_policy_{pct}/imagine_policy.pt",
-                     map_location=device, weights_only=False)
-    wm = torch.load(f"{WMLAB}/outputs/sfe_wm_{pct}/checkpoints/wm_best.pt",
-                    map_location=device, weights_only=False)
+    pol = torch.load(
+        f"{WMLAB}/outputs/sfe_policy_{pct}/imagine_policy.pt",
+        map_location=device,
+        weights_only=False,
+    )
+    wm = torch.load(
+        f"{WMLAB}/outputs/sfe_wm_{pct}/checkpoints/wm_best.pt",
+        map_location=device,
+        weights_only=False,
+    )
     a = wm.get("args", {})
     latent = int(a.get("latent_dim", 64))
     stoch = int(a.get("stoch_dim", 48))
@@ -91,13 +107,22 @@ def load_wm_components(pct, device):
     enc = ConvEncoder(latent_dim=latent).to(device)
     rssm = RSSM(stoch_dim=stoch, det_dim=det, action_dim=4, embed_dim=latent).to(device)
     sd = wm["model"]
-    enc.load_state_dict({k[len("encoder."):]: v for k, v in sd.items() if k.startswith("encoder.")})
-    rssm.load_state_dict({k[len("rssm."):]: v for k, v in sd.items() if k.startswith("rssm.")})
-    ac = ActorCritic(feat_dim=pol["feat_dim"], act_dim=pol["act_dim"],
-                     hidden=tuple(pol.get("hidden", [256, 256]))).to(device)
+    enc.load_state_dict(
+        {k[len("encoder.") :]: v for k, v in sd.items() if k.startswith("encoder.")}
+    )
+    rssm.load_state_dict(
+        {k[len("rssm.") :]: v for k, v in sd.items() if k.startswith("rssm.")}
+    )
+    ac = ActorCritic(
+        feat_dim=pol["feat_dim"],
+        act_dim=pol["act_dim"],
+        hidden=tuple(pol.get("hidden", [256, 256])),
+    ).to(device)
     ac.actor.load_state_dict(pol["actor"])
     ac.critic.load_state_dict(pol["critic"])
-    scaler = ActionScaler.from_arrays(pol["action_low"], pol["action_high"], device=device)
+    scaler = ActionScaler.from_arrays(
+        pol["action_low"], pol["action_high"], device=device
+    )
     for m in (enc, rssm, ac):
         m.eval()
     return enc, rssm, ac, scaler, device
@@ -117,9 +142,15 @@ def eval_wm(pct, n_episodes, seed0, max_steps, device="cpu"):
         sys.path.remove(MUJOCO)
     sys.path.insert(0, MUJOCO)
     from envs.push_cube_env import PushCubeEnv
+
     enc, rssm, ac, scaler, device = load_wm_components(pct, device)
-    env = PushCubeEnv(image_obs=True, max_episode_steps=max_steps,
-                      obs_mode="image", rgb_preset="demo", randomize_start=False)
+    env = PushCubeEnv(
+        image_obs=True,
+        max_episode_steps=max_steps,
+        obs_mode="image",
+        rgb_preset="demo",
+        randomize_start=False,
+    )
     rewards, dists, succs = [], [], []
     for ep in range(n_episodes):
         obs, _ = env.reset(seed=seed0 + ep)
@@ -145,7 +176,8 @@ def eval_wm(pct, n_episodes, seed0, max_steps, device="cpu"):
                     break
         cube = env.data.xpos[env._cube_body]
         dist = float(np.linalg.norm(cube[:2] - TARGET))
-        rewards.append(total_r); dists.append(dist)
+        rewards.append(total_r)
+        dists.append(dist)
         succs.append(bool(success or dist < SUCCESS_TH))
     env.close()
     return _summary(rewards, dists, succs, n_episodes)
@@ -175,11 +207,14 @@ def main():
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
 
-    torch.manual_seed(args.seed); np.random.seed(args.seed)
+    torch.manual_seed(args.seed)
+    np.random.seed(args.seed)
     PPO_STEPS = [200000, 600000, 1000000, 2000000]
     WM_PCTS = [10, 30, 50, 100]
     if args.all:
-        tasks = [("ppo", s, None) for s in PPO_STEPS] + [("wm", None, p) for p in WM_PCTS]
+        tasks = [("ppo", s, None) for s in PPO_STEPS] + [
+            ("wm", None, p) for p in WM_PCTS
+        ]
     elif args.group == "ppo":
         tasks = [("ppo", args.step, None)]
     elif args.group == "wm":
@@ -189,7 +224,11 @@ def main():
 
     results = []
     for group, step, pct in tasks:
-        tag = f"PPO-vision-{step//1000}k" if group == "ppo" else f"WorldModel-imagine-{pct}%"
+        tag = (
+            f"PPO-vision-{step//1000}k"
+            if group == "ppo"
+            else f"WorldModel-imagine-{pct}%"
+        )
         try:
             if group == "ppo":
                 m = eval_ppo(step, args.episodes, args.seed, args.max_steps)
@@ -199,8 +238,11 @@ def main():
                 level = pct
             m.update({"group": group, "label": tag, "data_level": level})
             results.append(m)
-            print(f"[SFE] {tag:26s} succ={m['success_rate']:.0%} "
-                  f"reward={m['mean_reward']:+.4f} dist={m['mean_final_dist']:.4f}", flush=True)
+            print(
+                f"[SFE] {tag:26s} succ={m['success_rate']:.0%} "
+                f"reward={m['mean_reward']:+.4f} dist={m['mean_final_dist']:.4f}",
+                flush=True,
+            )
             # 每档单独写 json（供汇总脚本归集）
             if args.out:
                 single = args.out
@@ -208,6 +250,7 @@ def main():
                     json.dump(m, f, indent=2, ensure_ascii=False)
         except Exception as e:
             import traceback
+
             print(f"[SFE] 失败 {tag}: {e}", flush=True)
             traceback.print_exc()
 

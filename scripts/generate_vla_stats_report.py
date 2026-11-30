@@ -32,7 +32,7 @@ def describe(npz_path):
         cats = d["categories"]
         tids = d["template_ids"]
     ep_list = sorted(set(int(e) for e in eps))
-    sharp = [sharpness(imgs[i]) for i in range(0, len(imgs), max(1, len(imgs)//100))]
+    sharp = [sharpness(imgs[i]) for i in range(0, len(imgs), max(1, len(imgs) // 100))]
     # 类别/模板是轨迹级常量：按 episode 去重取每轨迹首帧精确统计（避免步长采样偏差）
     _, first_idx = np.unique(eps, return_index=True)
     cats_per_ep = cats[first_idx]
@@ -45,14 +45,19 @@ def describe(npz_path):
             "max": int(max(np.sum(eps == e) for e in ep_list)),
             "mean": round(float(np.mean([np.sum(eps == e) for e in ep_list])), 2),
         },
-        "action_range": {"min": acts.min(axis=0).tolist(), "max": acts.max(axis=0).tolist(),
-                         "mean_abs": np.abs(acts).mean(axis=0).tolist()},
+        "action_range": {
+            "min": acts.min(axis=0).tolist(),
+            "max": acts.max(axis=0).tolist(),
+            "mean_abs": np.abs(acts).mean(axis=0).tolist(),
+        },
         "instruction_unique": int(len(set(str(x) for x in instrs))),
         "category_dist": dict(Counter(str(x) for x in cats_per_ep)),
         "template_dist": dict(Counter(str(x) for x in tids_per_ep)),
-        "image_sharpness": {"mean": round(float(np.mean(sharp)), 2),
-                            "min": round(float(np.min(sharp)), 2),
-                            "max": round(float(np.max(sharp)), 2)},
+        "image_sharpness": {
+            "mean": round(float(np.mean(sharp)), 2),
+            "min": round(float(np.min(sharp)), 2),
+            "max": round(float(np.max(sharp)), 2),
+        },
         "image_pixel_range": [float(imgs.min()), float(imgs.max())],
     }
 
@@ -60,19 +65,37 @@ def describe(npz_path):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--v10", default="/data/wzh/robot/datasets/vla_pushcube_25/v1.0")
-    ap.add_argument("--audit", default="/data/wzh/robot/datasets/vla_pushcube_25/quality_audit_v1.json")
-    ap.add_argument("--out", default="/data/wzh/robot/vla-world-model-lab/results/vla_dataset/stats_report_v1.md")
+    ap.add_argument(
+        "--audit",
+        default="/data/wzh/robot/datasets/vla_pushcube_25/quality_audit_v1.json",
+    )
+    ap.add_argument(
+        "--out",
+        default="/data/wzh/robot/vla-world-model-lab/results/vla_dataset/stats_report_v1.md",
+    )
     args = ap.parse_args()
 
     train = describe(os.path.join(args.v10, "train_v1.npz"))
     val = describe(os.path.join(args.v10, "val_v1.npz"))
-    aug = json.load(open(os.path.join(args.v10, "augmentation_summary.json"), encoding="utf-8"))
+    aug = json.load(
+        open(os.path.join(args.v10, "augmentation_summary.json"), encoding="utf-8")
+    )
     audit = json.load(open(args.audit, encoding="utf-8"))
 
     out_json = os.path.join(args.v10, "stats_report.json")
     with open(out_json, "w", encoding="utf-8") as f:
-        json.dump({"version": "1.0", "train": train, "val": val,
-                   "augmentation": aug, "quality_audit": audit}, f, ensure_ascii=False, indent=2)
+        json.dump(
+            {
+                "version": "1.0",
+                "train": train,
+                "val": val,
+                "augmentation": aug,
+                "quality_audit": audit,
+            },
+            f,
+            ensure_ascii=False,
+            indent=2,
+        )
 
     lines = [
         "# VLA 数据集 v1.0 统计报告",
@@ -113,7 +136,9 @@ def main():
     for tag, st in (("训练", train), ("验证", val)):
         r = st["action_range"]
         for j, name in enumerate(dims):
-            lines.append(f"| {tag} | {name} | {r['min'][j]:.4f} | {r['max'][j]:.4f} | {r['mean_abs'][j]:.4f} |")
+            lines.append(
+                f"| {tag} | {name} | {r['min'][j]:.4f} | {r['max'][j]:.4f} | {r['mean_abs'][j]:.4f} |"
+            )
     lines += [
         "",
         "## 4. 图像统计与基线指标",

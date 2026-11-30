@@ -7,6 +7,7 @@
     --scenes results/vla_generalization/scenes.json \
     --out results/vla_generalization/VLA_generalization_raw.json
 """
+
 import argparse
 import json
 import os
@@ -23,6 +24,7 @@ sys.path.insert(0, str(ROOT / "vla" / "utils"))
 
 ADAPTER_PATH = ROOT / "vla" / "utils" / "vla_adapter.py"
 import importlib.util
+
 _spec = importlib.util.spec_from_file_location("va_gen", ADAPTER_PATH)
 _va = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_va)
@@ -62,6 +64,7 @@ STANDARD_INSTRUCTION = "push the cube to the red target"
 def verify_novel(instructions, train_path):
     """确保测试指令不在训练集指令集合中。"""
     from datasets import load_from_disk
+
     ds = load_from_disk(str(Path(train_path) / "train"))
     seen = set(str(x).strip().lower() for x in ds["instruction"])
     overlap = [x for x in instructions if x.strip().lower() in seen]
@@ -70,24 +73,36 @@ def verify_novel(instructions, train_path):
 
 def load_policy(adapter_dir):
     processor = AutoProcessor.from_pretrained(MODEL_DIR, trust_remote_code=True)
-    bnb = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_compute_dtype=torch.bfloat16,
-                             bnb_4bit_quant_type="nf4", bnb_4bit_use_double_quant=True)
+    bnb = BitsAndBytesConfig(
+        load_in_4bit=True,
+        bnb_4bit_compute_dtype=torch.bfloat16,
+        bnb_4bit_quant_type="nf4",
+        bnb_4bit_use_double_quant=True,
+    )
     model = AutoModelForVision2Seq.from_pretrained(
-        MODEL_DIR, quantization_config=bnb, device_map={"": 0},
-        low_cpu_mem_usage=True, trust_remote_code=True)
+        MODEL_DIR,
+        quantization_config=bnb,
+        device_map={"": 0},
+        low_cpu_mem_usage=True,
+        trust_remote_code=True,
+    )
     meta = json.load(open(Path(adapter_dir) / "finetune_meta.json", encoding="utf-8"))
     lo = [float(x) for x in meta["norm_stats"]["min"]]
     hi = [float(x) for x in meta["norm_stats"]["max"]]
     key = meta["unnorm_key"]
-    model.config.norm_stats[key] = {"action": {
-        "q01": lo[:3] + [0, 0, 0] + [lo[3]],
-        "q99": hi[:3] + [0, 0, 0] + [hi[3]],
-        "mask": [True, True, True, False, False, False, True],
-    }}
+    model.config.norm_stats[key] = {
+        "action": {
+            "q01": lo[:3] + [0, 0, 0] + [lo[3]],
+            "q99": hi[:3] + [0, 0, 0] + [hi[3]],
+            "mask": [True, True, True, False, False, False, True],
+        }
+    }
     model = PeftModel.from_pretrained(model, adapter_dir)
     model.eval()
     vram = torch.cuda.memory_reserved() / 1e9
-    print(f"[model] adapter={adapter_dir} unnorm_key={key} vram={vram:.2f}GB", flush=True)
+    print(
+        f"[model] adapter={adapter_dir} unnorm_key={key} vram={vram:.2f}GB", flush=True
+    )
     return processor, model, key
 
 
@@ -120,12 +135,16 @@ def run_episode(env, processor, model, key, scene, instruction, max_steps):
             break
     return {
         "instruction": instruction,
-        "kind": scene["kind"], "scene_id": int(scene["scene_id"]),
-        "cube_xy": scene["cube_xy"], "target_xy": scene["target_xy"],
-        "dist_start": round(dist0, 6), "dist_end": round(dists[-1], 6),
+        "kind": scene["kind"],
+        "scene_id": int(scene["scene_id"]),
+        "cube_xy": scene["cube_xy"],
+        "target_xy": scene["target_xy"],
+        "dist_start": round(dist0, 6),
+        "dist_end": round(dists[-1], 6),
         "dist_min": round(min(dists), 6),
         "dist_improvement": round(dist0 - dists[-1], 6),
-        "success": success, "steps": t + 1,
+        "success": success,
+        "steps": t + 1,
         "wall_time_s": round(time.perf_counter() - t0, 2),
     }
 
@@ -137,9 +156,17 @@ def summarize(records):
         "n_episodes": n,
         "success_count": len(succ),
         "success_rate": round(len(succ) / n, 4) if n else 0.0,
-        "mean_dist_improvement": round(float(np.mean([r["dist_improvement"] for r in records])), 6) if n else None,
-        "mean_dist_end": round(float(np.mean([r["dist_end"] for r in records])), 6) if n else None,
-        "mean_steps": round(float(np.mean([r["steps"] for r in records])), 2) if n else None,
+        "mean_dist_improvement": (
+            round(float(np.mean([r["dist_improvement"] for r in records])), 6)
+            if n
+            else None
+        ),
+        "mean_dist_end": (
+            round(float(np.mean([r["dist_end"] for r in records])), 6) if n else None
+        ),
+        "mean_steps": (
+            round(float(np.mean([r["steps"] for r in records])), 2) if n else None
+        ),
     }
 
 
@@ -147,7 +174,10 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--adapter", required=True)
     ap.add_argument("--scenes", required=True)
-    ap.add_argument("--train-dataset", default="/data/wzh/robot/datasets/vla_pushcube_finetune/hf_dataset")
+    ap.add_argument(
+        "--train-dataset",
+        default="/data/wzh/robot/datasets/vla_pushcube_finetune/hf_dataset",
+    )
     ap.add_argument("--out", required=True)
     ap.add_argument("--max-steps", type=int, default=50)
     args = ap.parse_args()
@@ -155,14 +185,22 @@ def main():
     payload = json.load(open(args.scenes, encoding="utf-8"))
     scenes = payload["scenes"]
     seen, overlap = verify_novel(NOVEL_INSTRUCTIONS, args.train_dataset)
-    print(f"[verify] train instructions={len(seen)} novel={len(NOVEL_INSTRUCTIONS)} overlap={len(overlap)}", flush=True)
+    print(
+        f"[verify] train instructions={len(seen)} novel={len(NOVEL_INSTRUCTIONS)} overlap={len(overlap)}",
+        flush=True,
+    )
     if overlap:
         raise RuntimeError(f"novel instructions overlap with training set: {overlap}")
 
     processor, model, key = load_policy(args.adapter)
-    env = PushCubeEnv(scene_override=True, obs_mode="both", rgb_preset="demo",
-                      render_camera="global_cam", render_mode="rgb_array",
-                      max_episode_steps=args.max_steps)
+    env = PushCubeEnv(
+        scene_override=True,
+        obs_mode="both",
+        rgb_preset="demo",
+        render_camera="global_cam",
+        render_mode="rgb_array",
+        max_episode_steps=args.max_steps,
+    )
 
     by_kind = {}
     for s in scenes:
@@ -175,22 +213,35 @@ def main():
         for sc in by_kind["instruction"]:
             rec = run_episode(env, processor, model, key, sc, instr, args.max_steps)
             records["instruction"].append(rec)
-            print(f"[INS] {instr[:22]:<22} scene={rec['scene_id']} succ={rec['success']} "
-                  f"dist {rec['dist_start']:.3f}->{rec['dist_end']:.3f}", flush=True)
+            print(
+                f"[INS] {instr[:22]:<22} scene={rec['scene_id']} succ={rec['success']} "
+                f"dist {rec['dist_start']:.3f}->{rec['dist_end']:.3f}",
+                flush=True,
+            )
 
     # 2) 起点泛化：20 场景，标准指令
     for sc in by_kind["start_pos"]:
-        rec = run_episode(env, processor, model, key, sc, STANDARD_INSTRUCTION, args.max_steps)
+        rec = run_episode(
+            env, processor, model, key, sc, STANDARD_INSTRUCTION, args.max_steps
+        )
         records["start_pos"].append(rec)
-        print(f"[START] scene={rec['scene_id']} succ={rec['success']} "
-              f"dist {rec['dist_start']:.3f}->{rec['dist_end']:.3f}", flush=True)
+        print(
+            f"[START] scene={rec['scene_id']} succ={rec['success']} "
+            f"dist {rec['dist_start']:.3f}->{rec['dist_end']:.3f}",
+            flush=True,
+        )
 
     # 3) 目标泛化：20 场景，标准指令
     for sc in by_kind["target_pos"]:
-        rec = run_episode(env, processor, model, key, sc, STANDARD_INSTRUCTION, args.max_steps)
+        rec = run_episode(
+            env, processor, model, key, sc, STANDARD_INSTRUCTION, args.max_steps
+        )
         records["target_pos"].append(rec)
-        print(f"[TARGET] {sc.get('direction','?')} scene={rec['scene_id']} succ={rec['success']} "
-              f"dist {rec['dist_start']:.3f}->{rec['dist_end']:.3f}", flush=True)
+        print(
+            f"[TARGET] {sc.get('direction','?')} scene={rec['scene_id']} succ={rec['success']} "
+            f"dist {rec['dist_start']:.3f}->{rec['dist_end']:.3f}",
+            flush=True,
+        )
 
     env.close()
     summary = {k: summarize(v) for k, v in records.items()}
@@ -201,8 +252,10 @@ def main():
         "unnorm_key": key,
         "observation": "224x224 RGB + language instruction",
         "protocol": {
-            "scene_file": args.scenes, "scene_master_seed": payload.get("master_seed"),
-            "max_steps": args.max_steps, "success_radius_m": SUCCESS_RADIUS,
+            "scene_file": args.scenes,
+            "scene_master_seed": payload.get("master_seed"),
+            "max_steps": args.max_steps,
+            "success_radius_m": SUCCESS_RADIUS,
             "instruction_mode": "direct_phys (finetuned)",
             "novel_instructions": NOVEL_INSTRUCTIONS,
             "novel_overlap_with_train": overlap,
@@ -218,8 +271,10 @@ def main():
     print("=" * 68)
     for k in ("instruction", "start_pos", "target_pos", "overall"):
         s = summary[k]
-        print(f"[VLA] {k}: {s['success_count']}/{s['n_episodes']} rate={s['success_rate']} "
-              f"dist_imp={s['mean_dist_improvement']}")
+        print(
+            f"[VLA] {k}: {s['success_count']}/{s['n_episodes']} rate={s['success_rate']} "
+            f"dist_imp={s['mean_dist_improvement']}"
+        )
     print("[VLA] raw ->", args.out, flush=True)
     print("VLA_GENERALIZATION_DONE")
 

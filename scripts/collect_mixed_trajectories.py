@@ -11,6 +11,7 @@
 
 输出原始 HDF5（后续由 format_dataset.py 在 vla 环境统一为标准格式并 9:1 划分）。
 """
+
 import argparse
 import os
 import sys
@@ -27,8 +28,10 @@ import gymnasium as gym  # noqa: E402
 import pushcube_envs  # noqa: E402,F401
 from stable_baselines3 import PPO  # noqa: E402
 
-DEFAULT_PPO = ("/data/wzh/robot/outputs/ppo_300k/"
-               "ppo_state_300k_s0/checkpoints/ppo_state_100000_steps.zip")
+DEFAULT_PPO = (
+    "/data/wzh/robot/outputs/ppo_300k/"
+    "ppo_state_300k_s0/checkpoints/ppo_state_100000_steps.zip"
+)
 
 
 def scale_action(action, scale, rng, low, high):
@@ -41,30 +44,45 @@ def scale_action(action, scale, rng, low, high):
 
 def main():
     ap = argparse.ArgumentParser(description="混合策略采集世界模型交互数据")
-    ap.add_argument("--out", default="/data/wzh/robot/vla-world-model-lab/"
-                                     "outputs/data/mixed_raw.h5")
+    ap.add_argument(
+        "--out",
+        default="/data/wzh/robot/vla-world-model-lab/" "outputs/data/mixed_raw.h5",
+    )
     ap.add_argument("--n-ppo", type=int, default=50, help="PPO 策略轨迹数")
     ap.add_argument("--n-random", type=int, default=50, help="随机策略轨迹数")
     ap.add_argument("--max-steps", type=int, default=50, help="每条轨迹最大步数")
     ap.add_argument("--ppo-ckpt", default=DEFAULT_PPO)
-    ap.add_argument("--start-range", type=float, default=0.12,
-                    help="立方体初始位置随机范围（米），默认比训练时的 0.03 更大")
+    ap.add_argument(
+        "--start-range",
+        type=float,
+        default=0.12,
+        help="立方体初始位置随机范围（米），默认比训练时的 0.03 更大",
+    )
     ap.add_argument("--seed", type=int, default=2024)
     args = ap.parse_args()
 
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
     rng = np.random.default_rng(args.seed)
 
-    env = gym.make("PushCube-v0", obs_mode="both", disable_env_checker=True,
-                   randomize_start=True, start_xy_range=args.start_range,
-                   rgb_preset="demo", max_episode_steps=args.max_steps)
+    env = gym.make(
+        "PushCube-v0",
+        obs_mode="both",
+        disable_env_checker=True,
+        randomize_start=True,
+        start_xy_range=args.start_range,
+        rgb_preset="demo",
+        max_episode_steps=args.max_steps,
+    )
     low = env.action_space.low.astype(np.float32)
     high = env.action_space.high.astype(np.float32)
 
     ppo = PPO.load(args.ppo_ckpt, device="cpu")
     print(f"[COLLECT] PPO 已加载: {args.ppo_ckpt}", flush=True)
-    print(f"[COLLECT] 采集计划: PPO {args.n_ppo} + 随机 {args.n_random} 条, "
-          f"每条≤{args.max_steps}步, start_range={args.start_range}", flush=True)
+    print(
+        f"[COLLECT] 采集计划: PPO {args.n_ppo} + 随机 {args.n_random} 条, "
+        f"每条≤{args.max_steps}步, start_range={args.start_range}",
+        flush=True,
+    )
 
     episodes = []
     total_frames = 0
@@ -101,15 +119,23 @@ def main():
             dns.append(done)
             if done:
                 break
-        ep = dict(images=np.stack(ims), actions=np.stack(acts), states=np.stack(sts),
-                  rewards=np.asarray(rws, np.float32), dones=np.asarray(dns, bool),
-                  source=source)
+        ep = dict(
+            images=np.stack(ims),
+            actions=np.stack(acts),
+            states=np.stack(sts),
+            rewards=np.asarray(rws, np.float32),
+            dones=np.asarray(dns, bool),
+            source=source,
+        )
         episodes.append(ep)
         total_frames += len(ims)
         if (ep_i + 1) % 10 == 0:
             succ = bool(np.any(ep["dones"]) and info.get("success", False))
-            print(f"[COLLECT] {ep_i + 1}/{len(plan)} 条 "
-                  f"({source}, {len(ims)}帧, amp={amp:.2f}, succ={succ})", flush=True)
+            print(
+                f"[COLLECT] {ep_i + 1}/{len(plan)} 条 "
+                f"({source}, {len(ims)}帧, amp={amp:.2f}, succ={succ})",
+                flush=True,
+            )
 
     env.close()
 
@@ -131,8 +157,10 @@ def main():
             g.create_dataset("rewards", data=ep["rewards"], dtype="f4")
             g.create_dataset("dones", data=ep["dones"], dtype=bool)
     size_mb = os.path.getsize(args.out) / 1e6
-    print(f"[DONE] {len(episodes)} 条 / {total_frames} 帧 -> {args.out} ({size_mb:.1f} MB)",
-          flush=True)
+    print(
+        f"[DONE] {len(episodes)} 条 / {total_frames} 帧 -> {args.out} ({size_mb:.1f} MB)",
+        flush=True,
+    )
 
 
 if __name__ == "__main__":

@@ -18,6 +18,9 @@
 from __future__ import annotations
 
 import argparse
+
+# 复用 eval.py 的加载与推理函数（同目录）
+import importlib.util
 import json
 import os
 import subprocess
@@ -26,8 +29,6 @@ import time
 import numpy as np
 from PIL import Image, ImageDraw
 
-# 复用 eval.py 的加载与推理函数（同目录）
-import importlib.util
 _EVAL_PATH = os.path.join(os.path.dirname(__file__), "eval.py")
 _spec = importlib.util.spec_from_file_location("eval_mod", _EVAL_PATH)
 eval_mod = importlib.util.module_from_spec(_spec)
@@ -50,16 +51,23 @@ def parse_args():
 def main():
     args = parse_args()
     root = eval_mod.ROOT
-    adapter = args.adapter if os.path.isabs(args.adapter) else os.path.join(root, args.adapter)
+    adapter = (
+        args.adapter
+        if os.path.isabs(args.adapter)
+        else os.path.join(root, args.adapter)
+    )
     out_dir = args.out_dir or os.path.join(
-        "/data/wzh/robot/datasets/vla_pushcube_finetune", "demo_video")
+        "/data/wzh/robot/datasets/vla_pushcube_finetune", "demo_video"
+    )
     frames_dir = os.path.join(out_dir, "frames")
     os.makedirs(frames_dir, exist_ok=True)
 
     # 复用 load_policy 所需的命名空间（用 SimpleNamespace 避免类体作用域问题）
     from types import SimpleNamespace
+
     load_args = SimpleNamespace(
-        mode="finetuned", model_dir=args.model_dir, adapter=adapter, device="cuda:0")
+        mode="finetuned", model_dir=args.model_dir, adapter=adapter, device="cuda:0"
+    )
 
     print(f"[demo] 加载微调 adapter={adapter}", flush=True)
     processor, model, unnorm_key = eval_mod.load_policy(load_args)
@@ -90,19 +98,27 @@ def main():
     success = False
     t0 = time.perf_counter()
     for step in range(args.max_steps):
-        rec = eval_mod.predict_action(processor, model, unnorm_key,
-                                      obs["image"], args.instruction, args.scale,
-                                      direct_phys=True)
+        rec = eval_mod.predict_action(
+            processor,
+            model,
+            unnorm_key,
+            obs["image"],
+            args.instruction,
+            args.scale,
+            direct_phys=True,
+        )
         mapped = np.asarray(rec["mapped_4d"], dtype=np.float64)
         obs, reward, term, trunc, info = env.step(mapped)
         dists.append(float(info["cube_target_dist"]))
         success = bool(info.get("success", False))
-        records.append({
-            "step": step + 1,
-            "mapped_4d": [round(float(v), 6) for v in mapped],
-            "dist_to_target": round(dists[-1], 6),
-            "success": success,
-        })
+        records.append(
+            {
+                "step": step + 1,
+                "mapped_4d": [round(float(v), 6) for v in mapped],
+                "dist_to_target": round(dists[-1], 6),
+                "success": success,
+            }
+        )
         save_frame(step + 1, dists[-1], success)
         saved += 1
         if term or trunc:
@@ -113,10 +129,20 @@ def main():
     # 合成 mp4（ffmpeg 从图像序列生成，稳定可靠）
     video_path = os.path.join(out_dir, "demo.mp4")
     cmd = [
-        "ffmpeg", "-y", "-loglevel", "error",
-        "-framerate", str(args.fps),
-        "-i", os.path.join(frames_dir, "frame_%04d.png"),
-        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18",
+        "ffmpeg",
+        "-y",
+        "-loglevel",
+        "error",
+        "-framerate",
+        str(args.fps),
+        "-i",
+        os.path.join(frames_dir, "frame_%04d.png"),
+        "-c:v",
+        "libx264",
+        "-pix_fmt",
+        "yuv420p",
+        "-crf",
+        "18",
         video_path,
     ]
     subprocess.run(cmd, check=True)
@@ -144,9 +170,12 @@ def main():
     }
     with open(os.path.join(out_dir, "demo_meta.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, indent=2)
-    print(f"[demo] 完成：{saved} 帧 -> {video_path} ({size_mb} MB) "
-          f"dist {dist0:.4f}→{dists[-1]:.4f} success={success} "
-          f"steps={len(records)} 耗时={wall:.1f}s", flush=True)
+    print(
+        f"[demo] 完成：{saved} 帧 -> {video_path} ({size_mb} MB) "
+        f"dist {dist0:.4f}→{dists[-1]:.4f} success={success} "
+        f"steps={len(records)} 耗时={wall:.1f}s",
+        flush=True,
+    )
 
 
 if __name__ == "__main__":

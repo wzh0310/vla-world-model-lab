@@ -1,0 +1,42 @@
+{
+  "checkpoint": "/data/wzh/robot/vla-world-model-lab/outputs/sfe_wm_10/checkpoints/wm_best.pt",
+  "batch": 4,
+  "seq": 6,
+  "device": "cuda",
+  "off": {
+    "pred_shape": [
+      6,
+      4,
+      3,
+      64,
+      64
+    ],
+    "feat_shape": [
+      6,
+      4,
+      248
+    ],
+    "pred_mean": 0.1434084177017212
+  },
+  "on": {
+    "lang_dim": 32,
+    "proj_params": 53472,
+    "pred_shape": [
+      6,
+      4,
+      3,
+      64,
+      64
+    ],
+    "lang_src": [
+      "default",
+      "left"
+    ]
+  },
+  "conditioning": {
+    "pred_mean_abs_diff": 0.00044960941886529326,
+    "feat_mean_abs_diff": 0.0019164629047736526,
+    "lang_cosine": 0.9989168643951416,
+    "distinguishable": true
+  }
+}
