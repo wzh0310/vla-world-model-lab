@@ -1,0 +1,17 @@
+{
+  "checkpoint": "/data/wzh/robot/vla-world-model-lab/outputs/wm_lang/checkpoints/wm_lang_step000150.pt",
+  "pairs": {
+    "default_vs_left": {
+      "pred_mean_abs_diff": 0.0007756658014841378,
+      "proj_cosine": 0.9962781667709351
+    },
+    "default_vs_right": {
+      "pred_mean_abs_diff": 0.0008464566199108958,
+      "proj_cosine": 0.9960947632789612
+    },
+    "left_vs_right": {
+      "pred_mean_abs_diff": 0.00010112393647432327,
+      "proj_cosine": 0.9999589920043945
+    }
+  }
+}

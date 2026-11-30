@@ -1,0 +1,46 @@
+# ============================================================================
+# 语言条件化世界模型配置（dev-optimize 分支新增）
+# 复用默认超参，仅 stoch_dim 对齐预训练检查点（sfe_wm_10: stoch=48/det=200），
+# 并新增 language_condition 段控制语言分支开关与维度。
+# ============================================================================
+project:
+  name: vla-world-model-lab
+  conda_env: vla
+  stage: 语言条件化世界模型（动力学输入拼接语言向量）
+
+data:
+  hdf5_path: outputs/data/trajectories.h5
+  seq_len: 20
+  image_size: 64
+  batch_size: 16
+  seed: 0
+
+model:
+  latent_dim: 64
+  dynamics: rssm
+  rssm:
+    stoch_dim: 48              # 与 sfe_wm_10 预训练检查点一致（SSIM=0.9372）
+    det_dim: 200
+    hidden_dim: 256
+    min_std: 0.1
+    action_dim: 4
+
+language_condition:
+  enabled: true                # 一键开关：false 时退化为原世界模型（严格对比）
+  emb_path: outputs/data/lang_embeddings.npz
+  in_dim: 384                  # MiniLM 句向量维度
+  lang_dim: 32                 # 投影后的条件向量维度（拼接在动力学输入末尾）
+
+training:
+  world_model:
+    lr: 3.0e-4
+    max_steps: 200             # 本阶段仅验证可运行性；完整训练另开预算
+    warmup_steps: 20
+    grad_clip: 1.0
+    free_bits: 0.2
+    kl_scale: 1.5
+    reward_scale: 2.0
+    value_scale: 1.0
+    gamma: 0.99
+    log_interval: 20
+    save_interval: 100
