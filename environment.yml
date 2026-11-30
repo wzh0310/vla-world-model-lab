@@ -1,0 +1,37 @@
+# vla-world-model-lab 对应的 conda 环境（与容器实测一致）
+# 创建：conda env create -f environment.yml
+# 激活：conda activate vla
+# 注意：transformers / datasets 为 OpenVLA 硬锁定组合，升级会导致推理失败。
+name: vla
+channels:
+  - conda-forge
+  - defaults
+dependencies:
+  - python=3.12.16
+  - pip
+  - pip:
+      - --extra-index-url https://download.pytorch.org/whl/cu124
+      - torch==2.6.0+cu124
+      - torchvision==0.21.0+cu124
+      - torchaudio==2.6.0+cu124
+      - transformers==4.40.1
+      - datasets==3.6.0
+      - accelerate==0.30.1
+      - peft==0.11.1
+      - bitsandbytes==0.50.2
+      - huggingface-hub==0.36.0
+      - safetensors==0.8.0
+      - numpy==2.5.5
+      - scipy==1.18.1
+      - sympy==1.13.1
+      - opencv-python==5.1.0.95
+      - pillow==13.0.0
+      - matplotlib==3.11.2
+      - imageio==2.38.2
+      - pyyaml==6.0.3
+      - tqdm==4.70.1
+      - pandas==3.1.1
+      - tensorboard==2.21.0
+      - click==8.5.1
+      - rich==15.0.0
+      - einops==0.8.2

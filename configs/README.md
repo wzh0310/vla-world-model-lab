@@ -45,3 +45,24 @@ python trainer/train_world_model.py --config configs/default.yaml --max-steps 50
 - 图像：`[0,255] -> [-1,1]`，224×224 双线性下采样到 64×64
 - 动作：按动作空间 `[low, high]` 线性映射到 `[-1,1]`
 - 奖励：`r / 10` 后裁剪到 `[-1,1]`
+
+
+## entry.yaml（一键入口配置）
+
+`configs/entry.yaml` 供仓库根目录 `train.py` / `eval.py` / `demo.py` 使用；
+`configs/default.yaml` 仍是世界模型本体的权威超参数配置，专供
+`trainer/train_world_model.py --config` 读取，两者互不覆盖。
+
+```bash
+python train.py --dry-run
+python train.py --set train.args.config=vla_finetune/configs/run_ablation.yaml
+python eval.py --dry-run
+python demo.py --dry-run
+```
+
+`paths` 段的 `${VAR}` 优先读环境变量，未设置时按仓库相对位置推导：
+`OPENVLA_MODEL_DIR`、`VLA_DATASET_DIR`、`OUTPUTS_DIR`、`STUDIO_LAB_ROOT`、
+`POLICY_ZOO_ROOT` 均可在不修改 YAML 的情况下覆盖。
+
+关键可调参数：`demo.args.max-steps`（1~50，与动作契约一致）、
+`demo.args.fps`（5~15）、`demo.args.tag`（逗号分隔的录制标签，留空为全部）。

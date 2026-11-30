@@ -1,0 +1,46 @@
+# vla-world-model-lab —— vla conda 环境依赖清单
+# 依据容器内 /opt/miniconda3/envs/vla 实测版本逐项锁定。
+# Python 3.12.16 / CUDA 12.4；OpenVLA 7B 以 4bit NF4 推理，显存 <16G 可跑。
+#
+# 安装顺序（先 PyTorch，再其余依赖）：
+#   pip install --index-url https://download.pytorch.org/whl/cu124 \
+#       torch==2.6.0+cu124 torchvision==0.21.0+cu124 torchaudio==2.6.0+cu124
+#   pip install -r requirements.txt
+# 或直接创建同名环境：conda env create -f environment.yml
+
+# ---- 核心：版本硬锁定，切勿随意升级 ----
+torch==2.6.0+cu124
+torchvision==0.21.0+cu124
+torchaudio==2.6.0+cu124
+transformers==4.40.1   # OpenVLA 官方推理严格依赖此版本
+datasets==3.6.0        # 与 transformers 4.40.1 配套；5.x 的 List/Sequence 不兼容
+accelerate==0.30.1
+peft==0.11.1
+bitsandbytes==0.50.2
+huggingface-hub==0.36.0
+safetensors==0.8.0
+
+# ---- 数值 / 视觉 / 绘图 ----
+numpy==2.5.5
+scipy==1.18.1
+sympy==1.13.1
+opencv-python==5.1.0.95
+pillow==13.0.0
+matplotlib==3.11.2
+imageio==2.38.2
+
+# ---- 工程工具 ----
+pyyaml==6.0.3
+tqdm==4.70.1
+pandas==3.1.1
+tensorboard==2.21.0
+click==8.5.1
+rich==15.0.0
+einops==0.8.2
+
+# 说明
+# 1) 语言条件化 embedding 使用本环境已有的 transformers + MiniLM 手动 mean pooling，
+#    不安装 sentence-transformers，避免破坏上面的 transformers 硬锁定。
+# 2) 世界模型训练/评估复用 mujoco 环境采集的数据，数据格式见 datasets/，
+#    无需在 vla 环境安装 mujoco / stable-baselines3。
+# 3) 视频编码依赖系统级 ffmpeg（apt install ffmpeg），不是 pip 包。

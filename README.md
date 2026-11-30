@@ -198,6 +198,21 @@ vla-world-model-lab/
 
 ## 五、快速上手
 
+**一键入口（配置驱动）**：根目录 `requirements.txt` / `environment.yml` 对应 `vla`
+环境（Python 3.12 + transformers 4.40.1 + datasets 3.6.0，版本硬锁定）；入口默认参数
+见 `configs/entry.yaml`，世界模型本体超参数仍以 `configs/default.yaml` 为准。
+
+```bash
+python train.py --dry-run
+python eval.py --dry-run
+python demo.py --dry-run
+```
+
+`--set` 可覆盖任意点分路径参数，`--config` 可切换整份配置；模型与数据路径由
+`OPENVLA_MODEL_DIR` / `VLA_DATASET_DIR` / `OUTPUTS_DIR` 或配置 `paths` 段推导。
+以下为原有分步命令：
+
+
 ### 5.1 环境依赖
 
 训练 / 评估 / 可视化统一使用 `vla` 环境；数据采集使用 `mujoco` 环境。**两者严格隔离**。

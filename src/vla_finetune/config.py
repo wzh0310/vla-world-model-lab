@@ -8,20 +8,30 @@
 from __future__ import annotations
 
 import argparse
+import os
 from dataclasses import dataclass, fields
 from pathlib import Path
 
 import yaml
 
+# 路径默认值由仓库位置推导，可用环境变量覆盖；不再硬编码机器绝对路径。
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+_WORKSPACE = _REPO_ROOT.parent
+
 
 @dataclass
 class LoRAFinetuneConfig:
     # ---- 路径 ----
-    model_dir: str = "/data/wzh/robot/models/openvla-7b"
-    train_npz: str = "/data/wzh/robot/datasets/vla_pushcube_25/v1.0/train_v1.npz"
-    val_npz: str = "/data/wzh/robot/datasets/vla_pushcube_25/v1.0/val_v1.npz"
-    norm_stats: str = "/data/wzh/robot/datasets/vla_pushcube_25/v1.0/norm_stats.json"
-    out_dir: str = "/data/wzh/robot/vla-world-model-lab/results/vla_finetune"
+    model_dir: str = os.environ.get(
+        "OPENVLA_MODEL_DIR", str(_WORKSPACE / "models" / "openvla-7b"))
+    train_npz: str = os.environ.get(
+        "VLA_TRAIN_NPZ", str(_WORKSPACE / "datasets" / "vla_pushcube_25" / "v1.0" / "train_v1.npz"))
+    val_npz: str = os.environ.get(
+        "VLA_VAL_NPZ", str(_WORKSPACE / "datasets" / "vla_pushcube_25" / "v1.0" / "val_v1.npz"))
+    norm_stats: str = os.environ.get(
+        "VLA_NORM_STATS", str(_WORKSPACE / "datasets" / "vla_pushcube_25" / "v1.0" / "norm_stats.json"))
+    out_dir: str = os.environ.get(
+        "OUTPUTS_DIR", str(_REPO_ROOT / "results" / "vla_finetune"))
     run_name: str = "pushcube_lora_v1"
 
     # ---- 动作空间（严格对齐）----
