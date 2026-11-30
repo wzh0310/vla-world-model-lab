@@ -18,7 +18,9 @@ from .model import save_inference_meta
 
 
 class LoRATrainer:
-    def __init__(self, model, processor, cfg, action_tokenizer, train_dataset, val_dataset):
+    def __init__(
+        self, model, processor, cfg, action_tokenizer, train_dataset, val_dataset
+    ):
         self.model = model
         self.processor = processor
         self.cfg = cfg
@@ -49,8 +51,12 @@ class LoRATrainer:
         self.optimizer = torch.optim.AdamW(
             params, lr=cfg.learning_rate, weight_decay=cfg.weight_decay
         )
-        steps_per_epoch = max(1, math.ceil(len(self.train_loader) / cfg.grad_accumulation_steps))
-        self.total_steps = cfg.max_steps if cfg.max_steps > 0 else cfg.epochs * steps_per_epoch
+        steps_per_epoch = max(
+            1, math.ceil(len(self.train_loader) / cfg.grad_accumulation_steps)
+        )
+        self.total_steps = (
+            cfg.max_steps if cfg.max_steps > 0 else cfg.epochs * steps_per_epoch
+        )
         self.scheduler = self._build_scheduler()
 
         self.global_step = 0
@@ -126,8 +132,8 @@ class LoRATrainer:
             total_loss += float(output.loss.detach().float().cpu())
             batches += 1
 
-            logits = output.logits[:, -self.action_dim:, :]
-            labels = batch["labels"][:, -self.action_dim:]
+            logits = output.logits[:, -self.action_dim :, :]
+            labels = batch["labels"][:, -self.action_dim :]
             pred = logits.argmax(dim=-1)
             mask = labels != IGNORE_INDEX
             correct += int((pred[mask] == labels[mask]).sum().cpu())
@@ -159,7 +165,10 @@ class LoRATrainer:
                 if self.global_step >= self.total_steps:
                     break
                 metrics = self.train_step(batch)
-                if self.cfg.log_every > 0 and self.global_step % self.cfg.log_every == 0:
+                if (
+                    self.cfg.log_every > 0
+                    and self.global_step % self.cfg.log_every == 0
+                ):
                     print(
                         f"[train] epoch={epoch} step={self.global_step}/{self.total_steps} "
                         f"loss={metrics['loss']:.5f} grad_norm={metrics['grad_norm']} "
@@ -170,8 +179,13 @@ class LoRATrainer:
                     self.cfg.eval_every > 0
                     and self.global_step % self.cfg.eval_every == 0
                 ):
-                    last_val = self.validate(max_batches=self.cfg.val_max_batches
-                                             if self.cfg.val_max_batches > 0 else None)
+                    last_val = self.validate(
+                        max_batches=(
+                            self.cfg.val_max_batches
+                            if self.cfg.val_max_batches > 0
+                            else None
+                        )
+                    )
                     print(f"[eval] step={self.global_step} {last_val}", flush=True)
                 if (
                     self.cfg.save_steps > 0
@@ -183,7 +197,9 @@ class LoRATrainer:
                 break
 
         last_val = self.validate(
-            max_batches=self.cfg.val_max_batches if self.cfg.val_max_batches > 0 else None
+            max_batches=(
+                self.cfg.val_max_batches if self.cfg.val_max_batches > 0 else None
+            )
         )
         final_path = self.save_adapter(self.cfg.out_dir, self.global_step)
         return {

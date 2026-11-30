@@ -36,7 +36,7 @@ class ActionTokenizer:
 
     def __init__(self, n_action_bins: int, vocab_size: int, action_dim: int = 7):
         bins = np.linspace(-1.0, 1.0, int(n_action_bins))
-        self.bin_centers = (bins[:-1] + bins[1:]) / 2.0   # [n_bins-1]
+        self.bin_centers = (bins[:-1] + bins[1:]) / 2.0  # [n_bins-1]
         self.vocab_size = int(vocab_size)
         self.action_dim = int(action_dim)
 
@@ -59,7 +59,9 @@ class ActionTokenizer:
 class FinetuneCollator:
     """把 PushCubeFrameDataset 的单帧样本整理为 OpenVLA forward 可直接消费的 batch。"""
 
-    def __init__(self, processor, action_tokenizer: ActionTokenizer, action_dim: int = 7):
+    def __init__(
+        self, processor, action_tokenizer: ActionTokenizer, action_dim: int = 7
+    ):
         self.processor = processor
         self.action_tokenizer = action_tokenizer
         self.action_dim = action_dim
@@ -79,15 +81,19 @@ class FinetuneCollator:
         input_ids = batch["input_ids"]
         attention_mask = batch["attention_mask"]
 
-        actions = np.stack([expand_action_to_7d(item["action"].numpy()) for item in items])
-        action_tokens = torch.from_numpy(self.action_tokenizer.encode(actions)).long()  # [B,D]
+        actions = np.stack(
+            [expand_action_to_7d(item["action"].numpy()) for item in items]
+        )
+        action_tokens = torch.from_numpy(
+            self.action_tokenizer.encode(actions)
+        ).long()  # [B,D]
 
         new_input_ids = torch.cat([input_ids, action_tokens], dim=1)
         new_attention_mask = torch.cat(
             [attention_mask, torch.ones_like(action_tokens)], dim=1
         )
         labels = torch.full_like(new_input_ids, IGNORE_INDEX)
-        labels[:, input_ids.shape[1]:] = action_tokens   # 只对动作位监督
+        labels[:, input_ids.shape[1] :] = action_tokens  # 只对动作位监督
 
         return {
             "input_ids": new_input_ids,

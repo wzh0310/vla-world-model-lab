@@ -19,12 +19,12 @@ DreamerV2 风格的高斯随机 Actor 与状态价值 Critic，供"世界模型�
 tanh 既保证动作落在 [-1,1]，又保留可微梯度，是梯度沿
 "奖励 → 动作 → 策略参数"完整回传（想象训练可微的关键）的前提。
 """
+
 from dataclasses import dataclass
 from typing import Optional, Sequence, Tuple
 
 import torch
 import torch.nn as nn
-
 
 # 下限设为 -2（最小标准差≈0.135）：防止策略过早坍缩为确定性，
 # 避免 log_prob 中 1/σ² 因子放大梯度导致想象训练发散。
@@ -42,10 +42,14 @@ class GaussianActor(nn.Module):
     保证采样动作与 forward 的均值语义一致且梯度光滑。
     """
 
-    def __init__(self, feat_dim: int, act_dim: int = 4,
-                 hidden: Sequence[int] = (256, 256),
-                 log_std_min: float = LOG_STD_MIN,
-                 log_std_max: float = LOG_STD_MAX):
+    def __init__(
+        self,
+        feat_dim: int,
+        act_dim: int = 4,
+        hidden: Sequence[int] = (256, 256),
+        log_std_min: float = LOG_STD_MIN,
+        log_std_max: float = LOG_STD_MAX,
+    ):
         super().__init__()
         self.feat_dim, self.act_dim = int(feat_dim), int(act_dim)
         self.log_std_min, self.log_std_max = float(log_std_min), float(log_std_max)
@@ -63,7 +67,9 @@ class GaussianActor(nn.Module):
 
     def _raw(self, feat: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
         if feat.shape[-1] != self.feat_dim:
-            raise ValueError(f"Actor 输入特征维度应为 {self.feat_dim}，得到 {feat.shape[-1]}")
+            raise ValueError(
+                f"Actor 输入特征维度应为 {self.feat_dim}，得到 {feat.shape[-1]}"
+            )
         h = self.trunk(feat)
         raw_mu = self.mu_layer(h)
         log_std = self.log_std_layer(h).clamp(self.log_std_min, self.log_std_max)
@@ -112,8 +118,10 @@ class ValueCritic(nn.Module):
 
     def forward(self, feat: torch.Tensor) -> torch.Tensor:
         if feat.shape[-1] != self.feat_dim:
-            raise ValueError(f"Critic 输入特征维度应为 {self.feat_dim}，得到 {feat.shape[-1]}")
-        return self.net(feat).squeeze(-1)   # (B,)
+            raise ValueError(
+                f"Critic 输入特征维度应为 {self.feat_dim}，得到 {feat.shape[-1]}"
+            )
+        return self.net(feat).squeeze(-1)  # (B,)
 
 
 @dataclass
@@ -131,6 +139,10 @@ class ActionScaler:
 
     @classmethod
     def from_arrays(cls, low, high, device=None) -> "ActionScaler":
+        """用 numpy 数组构造 Actor-Critic 训练批次。
+
+        Returns:
+            自身，便于链式调用。"""
         l = torch.as_tensor(low, dtype=torch.float32, device=device)
         h = torch.as_tensor(high, dtype=torch.float32, device=device)
         if l.shape != h.shape:
@@ -139,16 +151,22 @@ class ActionScaler:
 
     @classmethod
     def from_hdf5(cls, hdf5_path: str, device=None) -> "ActionScaler":
-        import h5py                      # 延迟导入，使模型模块本身不依赖 h5py
+        """从 HDF5 轨迹文件加载想象训练数据。
+
+        Returns:
+            自身，便于链式调用。"""
+        import h5py  # 延迟导入，使模型模块本身不依赖 h5py
         import numpy as np
+
         with h5py.File(hdf5_path, "r") as f:
             low = np.asarray(f.attrs["action_low"], dtype=np.float32)
             high = np.asarray(f.attrs["action_high"], dtype=np.float32)
         return cls.from_arrays(low, high, device=device)
 
     def _span(self) -> torch.Tensor:
-        return torch.where(self.high == self.low,
-                           torch.ones_like(self.high), self.high - self.low)
+        return torch.where(
+            self.high == self.low, torch.ones_like(self.high), self.high - self.low
+        )
 
     def to_env(self, norm_action: torch.Tensor) -> torch.Tensor:
         """[-1,1] 归一化动作 -> 环境真实动作（推理落地用）。"""
@@ -166,32 +184,41 @@ class ActionScaler:
 class ActorCritic(nn.Module):
     """组合 Actor + Critic，共享同一隐特征输入，便于统一保存/加载。"""
 
-    def __init__(self, feat_dim: int, act_dim: int = 4,
-                 hidden: Sequence[int] = (256, 256)):
+    def __init__(
+        self, feat_dim: int, act_dim: int = 4, hidden: Sequence[int] = (256, 256)
+    ):
         super().__init__()
         self.feat_dim, self.act_dim = int(feat_dim), int(act_dim)
         self.actor = GaussianActor(self.feat_dim, self.act_dim, hidden)
         self.critic = ValueCritic(self.feat_dim, hidden)
 
     def act(self, feat: torch.Tensor, deterministic: bool = False) -> torch.Tensor:
+        """根据隐状态特征输出动作（确定性取均值）。"""
         with torch.no_grad():
             return self.actor.sample(feat, deterministic=deterministic)
 
     def values(self, feat: torch.Tensor) -> torch.Tensor:
+        """估计隐状态特征对应的状态价值。"""
         return self.critic(feat)
 
     def count_parameters(self) -> int:
+        """统计 Actor-Critic 参数量。
+
+        Returns:
+            int: 参数个数。"""
         return sum(p.numel() for p in self.parameters() if p.requires_grad)
 
 
-def build_actor_critic(feat_dim: int, act_dim: int = 4,
-                       hidden: Sequence[int] = (256, 256)) -> ActorCritic:
+def build_actor_critic(
+    feat_dim: int, act_dim: int = 4, hidden: Sequence[int] = (256, 256)
+) -> ActorCritic:
     """按显式维度构建策略网络。"""
     return ActorCritic(feat_dim, act_dim, hidden)
 
 
-def build_from_world_model(wm, act_dim: int = 4,
-                           hidden: Sequence[int] = (256, 256)) -> ActorCritic:
+def build_from_world_model(
+    wm, act_dim: int = 4, hidden: Sequence[int] = (256, 256)
+) -> ActorCritic:
     """从 WorldModel 实例读取 feat_dim 构建，严格对齐 RSSM 隐状态维度。"""
     return ActorCritic(wm.feat_dim, act_dim, hidden)
 
@@ -210,6 +237,8 @@ if __name__ == "__main__":
     real = scaler.to_env(a)
     assert real[:, :3].abs().max() <= 0.02 + 1e-6
     assert real[:, 3].min() >= -1e-6 and real[:, 3].max() <= 1.0 + 1e-6
-    print(f"ACTOR_CRITIC_OK  mu={tuple(mu.shape)} act={tuple(a.shape)} v={tuple(v.shape)} "
-          f"params={ac.count_parameters():,} real_pos_max={real[:, :3].abs().max():.4f} "
-          f"real_grip=[{real[:, 3].min():.3f},{real[:, 3].max():.3f}]")
+    print(
+        f"ACTOR_CRITIC_OK  mu={tuple(mu.shape)} act={tuple(a.shape)} v={tuple(v.shape)} "
+        f"params={ac.count_parameters():,} real_pos_max={real[:, :3].abs().max():.4f} "
+        f"real_grip=[{real[:, 3].min():.3f},{real[:, 3].max():.3f}]"
+    )

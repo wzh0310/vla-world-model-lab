@@ -10,6 +10,7 @@ trainer/train_world_model.py 使用；一键入口另用 configs/entry.yaml，
     python train.py --dry-run
     python train.py --set train.args.config=vla_finetune/configs/run_ablation.yaml
 """
+
 import sys
 
 from _entry_common import dispatch

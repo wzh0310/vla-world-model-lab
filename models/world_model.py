@@ -18,6 +18,7 @@ rollout() 是「初始帧 + 动作序列 → 多步预测」的单一入口，�
     out["features"] # (N,F) 预测隐特征（det||stoch）
     out["rewards"]  # (N,) 预测奖励（归一化尺度）
 """
+
 import os
 import sys
 from typing import Dict, List, Optional, Tuple
@@ -39,10 +40,20 @@ from models.reward_predictor import RewardHead, ValueHead
 class WorldModel:
     """推理态世界模型：encoder + RSSM + decoder + reward_head + value_head。"""
 
-    def __init__(self, encoder: ConvEncoder, decoder: ConvDecoder, rssm: nn.Module,
-                 reward_head: Optional[nn.Module], value_head: Optional[nn.Module],
-                 latent_dim: int, stoch_dim: int, det_dim: int, image_size: int,
-                 device: torch.device, dynamics: str = "rssm"):
+    def __init__(
+        self,
+        encoder: ConvEncoder,
+        decoder: ConvDecoder,
+        rssm: nn.Module,
+        reward_head: Optional[nn.Module],
+        value_head: Optional[nn.Module],
+        latent_dim: int,
+        stoch_dim: int,
+        det_dim: int,
+        image_size: int,
+        device: torch.device,
+        dynamics: str = "rssm",
+    ):
         self.encoder = encoder
         self.decoder = decoder
         self.rssm = rssm
@@ -61,7 +72,9 @@ class WorldModel:
 
     # ---------------------------------------------------------------- 加载
     @classmethod
-    def from_checkpoint(cls, ckpt_path: str, device: Optional[str] = None) -> "WorldModel":
+    def from_checkpoint(
+        cls, ckpt_path: str, device: Optional[str] = None
+    ) -> "WorldModel":
         """从世界模型检查点重建全部模块（权重自包含，不依赖外部 AE 检查点）。
 
         旧检查点若无 value_head，则 value_head=None，rollout 不输出价值序列。
@@ -88,7 +101,7 @@ class WorldModel:
         sd = ckpt["model"]
 
         def strip(prefix, module):
-            keys = {k[len(prefix):]: v for k, v in sd.items() if k.startswith(prefix)}
+            keys = {k[len(prefix) :]: v for k, v in sd.items() if k.startswith(prefix)}
             if not keys:
                 return None
             module.load_state_dict(keys)
@@ -100,24 +113,40 @@ class WorldModel:
         rew = strip("reward_head.", rew)
         val = strip("value_head.", val)
 
-        wm = cls(enc, dec, rssm, rew, val, latent, stoch, det, image_size, device,
-                 dynamics=dynamics)
+        wm = cls(
+            enc,
+            dec,
+            rssm,
+            rew,
+            val,
+            latent,
+            stoch,
+            det,
+            image_size,
+            device,
+            dynamics=dynamics,
+        )
         wm.ckpt_args = a
-        print(f"[WM] 已加载 {ckpt_path}: dynamics={dynamics} latent={latent} stoch={stoch} det={det} "
-              f"feat={feat} image={image_size} "
-              f"reward_head={'有' if rew is not None else '无'} "
-              f"value_head={'有' if val is not None else '无'}", flush=True)
+        print(
+            f"[WM] 已加载 {ckpt_path}: dynamics={dynamics} latent={latent} stoch={stoch} det={det} "
+            f"feat={feat} image={image_size} "
+            f"reward_head={'有' if rew is not None else '无'} "
+            f"value_head={'有' if val is not None else '无'}",
+            flush=True,
+        )
         return wm
 
     # ---------------------------------------------------------------- 内部工具
     def _check_image(self, img: torch.Tensor) -> torch.Tensor:
-        if img.ndim == 3:                       # 单帧 (3,H,W) -> (1,3,H,W)
+        if img.ndim == 3:  # 单帧 (3,H,W) -> (1,3,H,W)
             img = img.unsqueeze(0)
         if img.ndim != 4 or img.shape[1] != 3:
             raise ValueError(f"图像应为 (K,3,H,W)，得到 {tuple(img.shape)}")
         s = self.image_size
         if img.shape[-2] != s or img.shape[-1] != s:
-            raise ValueError(f"图像分辨率应为 {s}x{s}（与检查点一致），得到 {tuple(img.shape[-2:])}")
+            raise ValueError(
+                f"图像分辨率应为 {s}x{s}（与检查点一致），得到 {tuple(img.shape[-2:])}"
+            )
         return img.to(self.device)
 
     def _check_actions(self, act: torch.Tensor) -> torch.Tensor:
@@ -128,15 +157,20 @@ class WorldModel:
         return act.to(self.device)
 
     def _encode(self, imgs: torch.Tensor) -> torch.Tensor:
-        if imgs.ndim == 3:                      # 单帧 (3,H,W) -> (1,3,H,W)
+        if imgs.ndim == 3:  # 单帧 (3,H,W) -> (1,3,H,W)
             imgs = imgs.unsqueeze(0)
         mu, _ = self.encoder(imgs)
-        return mu                               # 用后验均值作嵌入（推理确定性）
+        return mu  # 用后验均值作嵌入（推理确定性）
 
     # ---------------------------------------------------------------- 核心接口
     @torch.no_grad()
-    def rollout(self, context_images: torch.Tensor, context_actions: torch.Tensor,
-                imagine_actions: torch.Tensor, sample: bool = True) -> Dict:
+    def rollout(
+        self,
+        context_images: torch.Tensor,
+        context_actions: torch.Tensor,
+        imagine_actions: torch.Tensor,
+        sample: bool = True,
+    ) -> Dict:
         """多步预测管线。
 
         参数：
@@ -157,33 +191,54 @@ class WorldModel:
         img_act = self._check_actions(imagine_actions)
         K, N = ctx_img.shape[0], img_act.shape[0]
         if ctx_act.shape[0] != K:
-            raise ValueError(f"context_actions({ctx_act.shape[0]}) 与 context_images({K}) 数量不一致")
+            raise ValueError(
+                f"context_actions({ctx_act.shape[0]}) 与 context_images({K}) 数量不一致"
+            )
 
         # 1) 后验热身：逐帧 observe，动作按到达帧索引
         state = self.rssm.initial_state(1, device=self.device)
         ctx_feats = []
         for t in range(K):
             state, _ = self.rssm.observe(state, ctx_act[t], self._encode(ctx_img[t]))
-            ctx_feats.append(self.rssm.get_feature(state).reshape(-1))   # (F,)
+            ctx_feats.append(self.rssm.get_feature(state).reshape(-1))  # (F,)
 
         # 2) 开环想象：纯动力学展开 N 步
         states, _ = self.rssm.imagine_rollout(state, img_act, sample=sample)
 
         # 3) 批量解码 + 头预测（本接口为单轨迹推理，batch 维固定为 1）
-        imgs = self.rssm.decode_rollout(states, self.decoder).clamp(-1, 1)   # (N,1,3,S,S)
-        feats = torch.stack([self.rssm.get_feature(s) for s in states], 0)   # (N,1,F)
-        feats = feats.reshape(feats.shape[0], -1)                            # (N,F)
-        rewards = self.reward_head(feats).squeeze(-1) if self.reward_head is not None else None
-        values = self.value_head(feats).squeeze(-1) if self.value_head is not None else None
+        imgs = self.rssm.decode_rollout(states, self.decoder).clamp(
+            -1, 1
+        )  # (N,1,3,S,S)
+        feats = torch.stack([self.rssm.get_feature(s) for s in states], 0)  # (N,1,F)
+        feats = feats.reshape(feats.shape[0], -1)  # (N,F)
+        rewards = (
+            self.reward_head(feats).squeeze(-1)
+            if self.reward_head is not None
+            else None
+        )
+        values = (
+            self.value_head(feats).squeeze(-1) if self.value_head is not None else None
+        )
 
-        return {"images": imgs[:, 0], "states": states, "features": feats,
-                "rewards": rewards, "values": values,
-                "context_features": torch.stack(ctx_feats, 0)}
+        return {
+            "images": imgs[:, 0],
+            "states": states,
+            "features": feats,
+            "rewards": rewards,
+            "values": values,
+            "context_features": torch.stack(ctx_feats, 0),
+        }
 
     @torch.no_grad()
-    def rollout_from_trajectory(self, images: torch.Tensor, actions: torch.Tensor,
-                                warmup_steps: int = 1, horizon: int = 10,
-                                start: int = 0, sample: bool = True) -> Dict:
+    def rollout_from_trajectory(
+        self,
+        images: torch.Tensor,
+        actions: torch.Tensor,
+        warmup_steps: int = 1,
+        horizon: int = 10,
+        start: int = 0,
+        sample: bool = True,
+    ) -> Dict:
         """从整条轨迹切片的便捷入口。
 
         参数：
@@ -197,9 +252,9 @@ class WorldModel:
         need = start + K + N
         if images.shape[0] < need or actions.shape[0] < need:
             raise ValueError(f"轨迹长度不足：需要 {need} 帧，实际 {images.shape[0]}")
-        ctx_img = images[start:start + K]
-        ctx_act = actions[start:start + K]
-        img_act = actions[start + K:start + K + N]
+        ctx_img = images[start : start + K]
+        ctx_act = actions[start : start + K]
+        img_act = actions[start + K : start + K + N]
         return self.rollout(ctx_img, ctx_act, img_act, sample=sample)
 
 
@@ -210,8 +265,18 @@ if __name__ == "__main__":
     enc = ConvEncoder(latent_dim=64).to(dev)
     dec = ConvDecoder(latent_dim=264, out_size=64).to(dev)
     rssm = RSSM(stoch_dim=64, det_dim=200, action_dim=4, embed_dim=64).to(dev)
-    wm = WorldModel(enc, dec, rssm, RewardHead(264).to(dev), ValueHead(264).to(dev),
-                    64, 64, 200, 64, torch.device(dev))
+    wm = WorldModel(
+        enc,
+        dec,
+        rssm,
+        RewardHead(264).to(dev),
+        ValueHead(264).to(dev),
+        64,
+        64,
+        200,
+        64,
+        torch.device(dev),
+    )
     imgs = torch.randn(15, 3, 64, 64)
     acts = torch.rand(15, 4) * 2 - 1
     out = wm.rollout_from_trajectory(imgs, acts, warmup_steps=3, horizon=10)
@@ -220,5 +285,7 @@ if __name__ == "__main__":
     assert out["rewards"].shape == (10,) and out["values"].shape == (10,)
     assert len(out["states"]) == 10
     assert out["context_features"].shape == (3, 264)
-    print(f"SELF_TEST_OK images={tuple(out['images'].shape)} "
-          f"features={tuple(out['features'].shape)} rewards={tuple(out['rewards'].shape)}")
+    print(
+        f"SELF_TEST_OK images={tuple(out['images'].shape)} "
+        f"features={tuple(out['features'].shape)} rewards={tuple(out['rewards'].shape)}"
+    )

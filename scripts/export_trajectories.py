@@ -11,6 +11,7 @@
       --expert /data/wzh/robot/mujoco-studio-lab/data/raw_demos_v2.npz \
       --out outputs/data/trajectories.h5 --random-episodes 60 --random-steps 30
 """
+
 import argparse
 import os
 import sys
@@ -37,7 +38,9 @@ def rewards_from_states(states):
     r_time = -TIME_PENALTY
     success = dist < SUCCESS_RADIUS
     fell = states[:, 9] < 0.70  # cube z 低于桌面
-    rewards = (r_shaping + r_time + success * SUCCESS_BONUS + fell * FAIL_PENALTY).astype(np.float32)
+    rewards = (
+        r_shaping + r_time + success * SUCCESS_BONUS + fell * FAIL_PENALTY
+    ).astype(np.float32)
     dones = (success | fell).astype(bool)
     dones[-1] = True
     return rewards, dones
@@ -53,14 +56,26 @@ def main():
 
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
     raw = np.load(args.expert)
-    images, actions, states, lengths = (raw["images"], raw["actions"], raw["states"], raw["episode_lengths"])
-    print(f"[expert] {len(lengths)} 条轨迹 / {len(images)} 帧, 图像 {images.shape[1:]}", flush=True)
+    images, actions, states, lengths = (
+        raw["images"],
+        raw["actions"],
+        raw["states"],
+        raw["episode_lengths"],
+    )
+    print(
+        f"[expert] {len(lengths)} 条轨迹 / {len(images)} 帧, 图像 {images.shape[1:]}",
+        flush=True,
+    )
 
     episodes, cursor = [], 0
     for length in lengths:
         length = int(length)
-        ep = dict(images=images[cursor:cursor + length], actions=actions[cursor:cursor + length],
-                  states=states[cursor:cursor + length], source="expert")
+        ep = dict(
+            images=images[cursor : cursor + length],
+            actions=actions[cursor : cursor + length],
+            states=states[cursor : cursor + length],
+            source="expert",
+        )
         ep["rewards"], ep["dones"] = rewards_from_states(ep["states"])
         episodes.append(ep)
         cursor += length
@@ -68,15 +83,26 @@ def main():
     # 随机策略采样补足数据量（无需专家质量，覆盖状态空间即可）
     if args.random_episodes > 0:
         from pushcube_envs.push_cube_env import PushCubeEnv
-        env = PushCubeEnv(obs_mode="rgb", rgb_preset="demo", max_episode_steps=args.random_steps,
-                          randomize_start=True)
+
+        env = PushCubeEnv(
+            obs_mode="rgb",
+            rgb_preset="demo",
+            max_episode_steps=args.random_steps,
+            randomize_start=True,
+        )
         rng = np.random.default_rng(42)
         for ep_i in range(args.random_episodes):
             obs, _ = env.reset(seed=5000 + ep_i)
             ims, acts, sts, rws, dns = [], [], [], [], []
             for step in range(args.random_steps):
-                action = np.clip(rng.uniform(-0.02, 0.02, size=3).astype(np.float32), ACTION_LOW[:3], ACTION_HIGH[:3])
-                action = np.concatenate([action, [float(rng.integers(0, 2))]]).astype(np.float32)
+                action = np.clip(
+                    rng.uniform(-0.02, 0.02, size=3).astype(np.float32),
+                    ACTION_LOW[:3],
+                    ACTION_HIGH[:3],
+                )
+                action = np.concatenate([action, [float(rng.integers(0, 2))]]).astype(
+                    np.float32
+                )
                 img = env.get_rgb_image(preset="demo", chw=False, normalize=False)
                 ims.append(np.asarray(img, dtype=np.uint8))
                 acts.append(action)
@@ -86,9 +112,16 @@ def main():
                 dns.append(bool(term or trunc))
                 if term or trunc:
                     break
-            episodes.append(dict(images=np.stack(ims), actions=np.stack(acts), states=np.stack(sts),
-                                 rewards=np.asarray(rws, np.float32), dones=np.asarray(dns, bool),
-                                 source="random"))
+            episodes.append(
+                dict(
+                    images=np.stack(ims),
+                    actions=np.stack(acts),
+                    states=np.stack(sts),
+                    rewards=np.asarray(rws, np.float32),
+                    dones=np.asarray(dns, bool),
+                    source="random",
+                )
+            )
             if (ep_i + 1) % 10 == 0:
                 print(f"[random] {ep_i + 1}/{args.random_episodes} 条", flush=True)
         env.close()

@@ -19,7 +19,11 @@ _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-from vla_finetune.utils.runtime import PipelineError, emit_error, run_script  # noqa: E402
+from vla_finetune.utils.runtime import (
+    PipelineError,
+    emit_error,
+    run_script,
+)  # noqa: E402
 
 BACKEND = "vla/inference/inference.py"
 
@@ -48,10 +52,17 @@ def main() -> int:
     args = parse_args()
     try:
         backend_args = {
-            "model_dir": args.model_dir, "quant": args.quant, "device": args.device,
-            "unnorm_key": args.unnorm_key, "image": args.image, "state": args.state,
-            "instruction": args.instruction, "scale": args.scale, "seed": args.seed,
-            "out": args.out, "no_env_step": args.no_env_step,
+            "model_dir": args.model_dir,
+            "quant": args.quant,
+            "device": args.device,
+            "unnorm_key": args.unnorm_key,
+            "image": args.image,
+            "state": args.state,
+            "instruction": args.instruction,
+            "scale": args.scale,
+            "seed": args.seed,
+            "out": args.out,
+            "no_env_step": args.no_env_step,
         }
         return run_script(BACKEND, backend_args, dry_run=args.dry_run)
     except PipelineError as exc:

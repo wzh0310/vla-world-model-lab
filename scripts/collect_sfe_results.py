@@ -5,6 +5,7 @@
 PPO 四档来自 sfe_eval_master.log 的 [SFE] 行；WM 四档来自 sfe_eval_wm_{pct}.json。
 这里统一从 eval_unified_sfe.py --all 的输出读取（若存在），否则从分散文件归集。
 """
+
 import json
 import os
 import re
@@ -23,13 +24,25 @@ def main():
         p = os.path.join(ROOT, f"outputs/sfe_eval_ppo_{step}.json")
         if os.path.exists(p):
             m = json.load(open(p))
-            m.update({"group": "ppo", "label": f"PPO-vision-{step//1000}k", "data_level": step})
+            m.update(
+                {
+                    "group": "ppo",
+                    "label": f"PPO-vision-{step//1000}k",
+                    "data_level": step,
+                }
+            )
             rows.append(m)
     for pct in [10, 30, 50, 100]:
         p = os.path.join(ROOT, f"outputs/sfe_eval_wm_{pct}.json")
         if os.path.exists(p):
             m = json.load(open(p))
-            m.update({"group": "wm", "label": f"WorldModel-imagine-{pct}%", "data_level": pct})
+            m.update(
+                {
+                    "group": "wm",
+                    "label": f"WorldModel-imagine-{pct}%",
+                    "data_level": pct,
+                }
+            )
             rows.append(m)
 
     out = os.path.join(RES, "sfe_results.json")
@@ -38,8 +51,10 @@ def main():
         json.dump(rows, f, indent=2, ensure_ascii=False)
     print(f"[COLLECT] {len(rows)} 条结果 -> {out}")
     for r in rows:
-        print(f"  {r['label']:26s} succ={r['success_rate']:.0%} "
-              f"reward={r['mean_reward']:+.4f} dist={r['mean_final_dist']:.4f}")
+        print(
+            f"  {r['label']:26s} succ={r['success_rate']:.0%} "
+            f"reward={r['mean_reward']:+.4f} dist={r['mean_final_dist']:.4f}"
+        )
 
 
 if __name__ == "__main__":

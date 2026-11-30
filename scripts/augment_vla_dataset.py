@@ -27,34 +27,71 @@ from PIL import Image, ImageEnhance
 
 # 每个 template_id 的 2 条语义等价改写（英文祈使句，与原指令同一物理任务）
 PARAPHRASES = {
-    "D01": ["push the cube into the red marked area", "move the block to the red target region"],
+    "D01": [
+        "push the cube into the red marked area",
+        "move the block to the red target region",
+    ],
     "D02": ["place the cube on the red target", "push the block onto the red circle"],
-    "D03": ["move the cube onto the red target disc", "push the blue cube to the red circular mark"],
-    "D04": ["push the blue block to the red circle", "move the cube onto the red target spot"],
+    "D03": [
+        "move the cube onto the red target disc",
+        "push the blue cube to the red circular mark",
+    ],
+    "D04": [
+        "push the blue block to the red circle",
+        "move the cube onto the red target spot",
+    ],
     "B01": ["push block to red goal", "move block onto the target"],
     "B02": ["push cube to goal", "move cube to red target"],
     "B03": ["move block to red target", "push block onto red disc"],
     "B04": ["push cube to red goal", "move cube onto red target"],
-    "S01": ["slide the blue cube on the desk to the circular mark",
-            "move the small blue block across the table to the red circle"],
-    "S02": ["slide the blue block across the desk to the red circular target",
-            "move the blue cube over the tabletop to the red round mark"],
-    "S03": ["push the small cube on the table into the red marked circle",
-            "slide the small block on the tabletop onto the red target area"],
-    "S04": ["move the blue block on the desk to the red circular marker",
-            "push the blue cube across the desk onto the red round target"],
-    "V01": ["slide the cube forward into the red region", "shift the block ahead to the red target"],
-    "V02": ["push the block forward into the red target zone", "slide the cube ahead to the red goal"],
-    "V03": ["move the cube toward the red goal area", "shift the block into the red target region"],
-    "V04": ["drive the block to the red circular target", "push the cube onto the red circular spot"],
-    "R01": ["move the cube away from its start toward the red target",
-            "push the block from its initial position to the red goal"],
-    "R02": ["slide the cube off its starting spot into the red target area",
-            "move the block away from its initial position to the red goal"],
-    "R03": ["push the cube from where it begins to the red circular mark",
-            "move the block from its starting spot to the red round target"],
-    "R04": ["slide the block out of its initial spot onto the red goal",
-            "push the cube away from the start into the red target area"],
+    "S01": [
+        "slide the blue cube on the desk to the circular mark",
+        "move the small blue block across the table to the red circle",
+    ],
+    "S02": [
+        "slide the blue block across the desk to the red circular target",
+        "move the blue cube over the tabletop to the red round mark",
+    ],
+    "S03": [
+        "push the small cube on the table into the red marked circle",
+        "slide the small block on the tabletop onto the red target area",
+    ],
+    "S04": [
+        "move the blue block on the desk to the red circular marker",
+        "push the blue cube across the desk onto the red round target",
+    ],
+    "V01": [
+        "slide the cube forward into the red region",
+        "shift the block ahead to the red target",
+    ],
+    "V02": [
+        "push the block forward into the red target zone",
+        "slide the cube ahead to the red goal",
+    ],
+    "V03": [
+        "move the cube toward the red goal area",
+        "shift the block into the red target region",
+    ],
+    "V04": [
+        "drive the block to the red circular target",
+        "push the cube onto the red circular spot",
+    ],
+    "R01": [
+        "move the cube away from its start toward the red target",
+        "push the block from its initial position to the red goal",
+    ],
+    "R02": [
+        "slide the cube off its starting spot into the red target area",
+        "move the block away from its initial position to the red goal",
+    ],
+    "R03": [
+        "push the cube from where it begins to the red circular mark",
+        "move the block from its starting spot to the red round target",
+    ],
+    "R04": [
+        "slide the block out of its initial spot onto the red goal",
+        "push the cube away from the start into the red target area",
+    ],
 }
 
 
@@ -116,9 +153,12 @@ def build_v1_split(npz_path, out_path, seed):
         brightness = float(rng.uniform(0.85, 1.15))
         contrast = float(rng.uniform(0.85, 1.15))
         noise_sigma = float(rng.uniform(0.0, 0.02))
-        img_aug = np.stack([
-            augment_image(images[i], brightness, contrast, noise_sigma, rng) for i in idxs
-        ])
+        img_aug = np.stack(
+            [
+                augment_image(images[i], brightness, contrast, noise_sigma, rng)
+                for i in idxs
+            ]
+        )
         blocks.append(make_block(ep, img_aug, ins, "image_aug", tid))
 
         # 3) 指令同义副本（图像/动作不变，指令替换）
@@ -126,8 +166,18 @@ def build_v1_split(npz_path, out_path, seed):
             blocks.append(make_block(ep, images[idxs], para, f"instr_aug_{k+1}", tid))
 
     # 拼接所有块，重排全局帧 index 由 LeRobot 生成；这里保持 episode_ids 为源编号
-    keys = ["images", "actions", "instructions", "episode_ids", "frame_indices",
-            "task_indices", "categories", "template_ids", "aug_types", "source_episode_ids"]
+    keys = [
+        "images",
+        "actions",
+        "instructions",
+        "episode_ids",
+        "frame_indices",
+        "task_indices",
+        "categories",
+        "template_ids",
+        "aug_types",
+        "source_episode_ids",
+    ]
     merged = {k: np.concatenate([b[k] for b in blocks], axis=0) for k in keys}
     np.savez_compressed(out_path, **merged)
 
@@ -136,14 +186,20 @@ def build_v1_split(npz_path, out_path, seed):
         "output_blocks": len(blocks),
         "output_frames": int(len(merged["images"])),
         "aug_types": sorted(set(str(x) for x in merged["aug_types"])),
-        "params": {"brightness_range": [0.85, 1.15], "contrast_range": [0.85, 1.15],
-                   "noise_sigma_range": [0.0, 0.02], "seed": seed},
+        "params": {
+            "brightness_range": [0.85, 1.15],
+            "contrast_range": [0.85, 1.15],
+            "noise_sigma_range": [0.0, 0.02],
+            "seed": seed,
+        },
     }
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--src", default="/data/wzh/robot/datasets/vla_pushcube_25/preprocessed")
+    ap.add_argument(
+        "--src", default="/data/wzh/robot/datasets/vla_pushcube_25/preprocessed"
+    )
     ap.add_argument("--out", default="/data/wzh/robot/datasets/vla_pushcube_25/v1.0")
     ap.add_argument("--seed", type=int, default=20261126)
     args = ap.parse_args()
@@ -156,8 +212,12 @@ def main():
     )
     # 验证集不变：直接复制引用（不改写内容）
     import shutil
+
     shutil.copy(os.path.join(args.src, "val.npz"), os.path.join(args.out, "val_v1.npz"))
-    shutil.copy(os.path.join(args.src, "norm_stats.json"), os.path.join(args.out, "norm_stats.json"))
+    shutil.copy(
+        os.path.join(args.src, "norm_stats.json"),
+        os.path.join(args.out, "norm_stats.json"),
+    )
 
     summary = {
         "version": "1.0",
@@ -166,10 +226,14 @@ def main():
         "paraphrases_per_template": 2,
         "templates_covered": len(PARAPHRASES),
     }
-    with open(os.path.join(args.out, "augmentation_summary.json"), "w", encoding="utf-8") as f:
+    with open(
+        os.path.join(args.out, "augmentation_summary.json"), "w", encoding="utf-8"
+    ) as f:
         json.dump(summary, f, ensure_ascii=False, indent=2)
 
-    print(f"[增强] 源 {info['source_episodes']} 条 -> {info['output_blocks']} 块 / {info['output_frames']} 帧")
+    print(
+        f"[增强] 源 {info['source_episodes']} 条 -> {info['output_blocks']} 块 / {info['output_frames']} 帧"
+    )
     print(f"[增强类型] {info['aug_types']}")
     print(f"[验证集] 不变（5 条 / 183 帧基线）")
     print(f"[完成] {args.out}")

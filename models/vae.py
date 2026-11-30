@@ -8,13 +8,13 @@
 本文件保留两个类的转发导入（向后兼容所有历史脚本与权重），并保留 ConvVAE 封装。
 历史 checkpoint 的权重 key（encoder.* / decoder.*）与拆分前完全一致。
 """
+
 from typing import Dict
 
 import torch
 import torch.nn as nn
-
-from models.encoder import ConvEncoder
 from models.decoder import ConvDecoder
+from models.encoder import ConvEncoder
 
 __all__ = ["ConvEncoder", "ConvDecoder", "ConvVAE"]
 
@@ -22,16 +22,24 @@ __all__ = ["ConvEncoder", "ConvDecoder", "ConvVAE"]
 class ConvVAE(nn.Module):
     """编码器 + 解码器封装：支持重参数化采样，或直接取 mu（纯 AE 模式）。"""
 
-    def __init__(self, latent_dim: int = 32, hidden_channels: int = 32,
-                 in_channels: int = 3, out_size: int = 64):
+    def __init__(
+        self,
+        latent_dim: int = 32,
+        hidden_channels: int = 32,
+        in_channels: int = 3,
+        out_size: int = 64,
+    ):
         super().__init__()
         self.latent_dim = int(latent_dim)
         self.out_size = int(out_size)
         self.encoder = ConvEncoder(in_channels, self.latent_dim, hidden_channels)
-        self.decoder = ConvDecoder(self.latent_dim, in_channels, hidden_channels, out_size)
+        self.decoder = ConvDecoder(
+            self.latent_dim, in_channels, hidden_channels, out_size
+        )
 
     @staticmethod
     def reparameterize(mu: torch.Tensor, logvar: torch.Tensor) -> torch.Tensor:
+        """重参数化采样：mu + eps * exp(0.5 * logvar)。"""
         std = torch.exp(0.5 * logvar)
         return mu + torch.randn_like(std) * std
 
@@ -42,6 +50,10 @@ class ConvVAE(nn.Module):
         return {"recon": recon, "mu": mu, "logvar": logvar, "z": z}
 
     def count_parameters(self) -> int:
+        """统计自编码器参数量。
+
+        Returns:
+            int: 参数个数。"""
         return sum(p.numel() for p in self.parameters() if p.requires_grad)
 
 

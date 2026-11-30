@@ -15,6 +15,7 @@
   <out-dir>/raw_cross/<split>/          HF Dataset（image/instruction/action）
   <out-dir>/cross_demos_meta.json       每条示教的目标、起点、成功率、步数
 """
+
 import argparse
 import json
 import os
@@ -42,13 +43,19 @@ TASKS = {
     "left": {
         "instruction": "把方块推到左边",
         "targets": [
-            [0.80, -0.26], [0.78, -0.24], [0.82, -0.27], [0.79, -0.25],
+            [0.80, -0.26],
+            [0.78, -0.24],
+            [0.82, -0.27],
+            [0.79, -0.25],
         ],
     },
     "right": {
         "instruction": "把方块推到右边",
         "targets": [
-            [0.80, 0.02], [0.78, 0.01], [0.82, 0.03], [0.79, 0.00],
+            [0.80, 0.02],
+            [0.78, 0.01],
+            [0.82, 0.03],
+            [0.79, 0.00],
         ],
     },
 }
@@ -119,9 +126,16 @@ def normalize_actions(acts, norm):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--out-dir", required=True)
-    ap.add_argument("--total", type=int, default=5, help="few-shot 示教总条数（默认 5）")
-    ap.add_argument("--per-task", type=int, default=0, help="每任务条数；0=按 total 均分")
-    ap.add_argument("--norm-stats", default="/data/wzh/robot/datasets/vla_pushcube_finetune/hf_dataset/norm_stats.json")
+    ap.add_argument(
+        "--total", type=int, default=5, help="few-shot 示教总条数（默认 5）"
+    )
+    ap.add_argument(
+        "--per-task", type=int, default=0, help="每任务条数；0=按 total 均分"
+    )
+    ap.add_argument(
+        "--norm-stats",
+        default="/data/wzh/robot/datasets/vla_pushcube_finetune/hf_dataset/norm_stats.json",
+    )
     ap.add_argument("--seed", type=int, default=20261127)
     args = ap.parse_args()
 
@@ -132,13 +146,26 @@ def main():
     per_task = args.per_task if args.per_task > 0 else max(1, args.total // 2)
     # 若 total 为奇数，多出来的一条给 right
     counts = {"left": per_task, "right": args.total - per_task}
-    print(f"[fewshot] targets: left={counts['left']} right={counts['right']} total={args.total}", flush=True)
+    print(
+        f"[fewshot] targets: left={counts['left']} right={counts['right']} total={args.total}",
+        flush=True,
+    )
 
-    env = PushCubeEnv(image_obs=True, obs_mode="both", scene_override=True,
-                      max_episode_steps=N_APPROACH + PUSH_MAX, rgb_preset="demo")
+    env = PushCubeEnv(
+        image_obs=True,
+        obs_mode="both",
+        scene_override=True,
+        max_episode_steps=N_APPROACH + PUSH_MAX,
+        rgb_preset="demo",
+    )
     all_rows = []
-    meta = {"task": "push_cube_left_right", "total": args.total,
-            "counts": counts, "episodes": [], "norm_stats": norm}
+    meta = {
+        "task": "push_cube_left_right",
+        "total": args.total,
+        "counts": counts,
+        "episodes": [],
+        "norm_stats": norm,
+    }
 
     rng = np.random.default_rng(args.seed)
     for task, cfg in TASKS.items():
@@ -148,28 +175,44 @@ def main():
                 seed = args.seed + ti * 10 + rep
                 ep = run_geo_episode(env, target, seed)
                 candidates.append((target, ep))
-                print(f"[fewshot] {task} target={target} rep={rep} "
-                      f"dist={ep['dist']:.3f} steps={ep['steps']} succ={ep['success']}", flush=True)
+                print(
+                    f"[fewshot] {task} target={target} rep={rep} "
+                    f"dist={ep['dist']:.3f} steps={ep['steps']} succ={ep['success']}",
+                    flush=True,
+                )
         cand_ok = [c for c in candidates if c[1]["success"]]
         cand_ok.sort(key=lambda c: (c[1]["dist"], c[1]["steps"]))
-        chosen = cand_ok[:counts[task]]
+        chosen = cand_ok[: counts[task]]
         if len(chosen) < counts[task]:
-            raise RuntimeError(f"{task}: only {len(chosen)} successful demos, need {counts[task]}")
+            raise RuntimeError(
+                f"{task}: only {len(chosen)} successful demos, need {counts[task]}"
+            )
         for target, ep in chosen:
             for i in range(len(ep["actions"])):
-                all_rows.append({
-                    "image": ep["images"][i],
+                all_rows.append(
+                    {
+                        "image": ep["images"][i],
+                        "instruction": cfg["instruction"],
+                        "action": ep["actions"][i],
+                    }
+                )
+            meta["episodes"].append(
+                {
+                    "task": task,
                     "instruction": cfg["instruction"],
-                    "action": ep["actions"][i],
-                })
-            meta["episodes"].append({
-                "task": task, "instruction": cfg["instruction"],
-                "target_xy": target, "cube_start_xy": CUBE_START,
-                "dist": round(ep["dist"], 5), "steps": ep["steps"],
-                "success": ep["success"], "n_frames": len(ep["actions"]),
-            })
+                    "target_xy": target,
+                    "cube_start_xy": CUBE_START,
+                    "dist": round(ep["dist"], 5),
+                    "steps": ep["steps"],
+                    "success": ep["success"],
+                    "n_frames": len(ep["actions"]),
+                }
+            )
     env.close()
-    print(f"[fewshot] collected {len(all_rows)} frames from {sum(counts.values())} demos", flush=True)
+    print(
+        f"[fewshot] collected {len(all_rows)} frames from {sum(counts.values())} demos",
+        flush=True,
+    )
 
     # 保存原始示教 npz（mujoco 环境无 datasets，组装交给 vla 环境的 build 脚本）
     np.savez_compressed(
@@ -181,7 +224,10 @@ def main():
     )
     with open(out_dir / "cross_demos_meta.json", "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, indent=2)
-    print(f"[fewshot] raw npz -> {out_dir / 'cross_demos_raw.npz'}  {len(all_rows)} frames", flush=True)
+    print(
+        f"[fewshot] raw npz -> {out_dir / 'cross_demos_raw.npz'}  {len(all_rows)} frames",
+        flush=True,
+    )
     print("CROSS_DEMOS_DONE", flush=True)
 
 

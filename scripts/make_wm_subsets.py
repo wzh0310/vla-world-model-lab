@@ -6,9 +6,11 @@
 固定 seed 按质量分布均匀抽样，保证各档为全量数据的严格子集（嵌套）。
 输出: outputs/data/subsets/trajs_{pct}.h5，结构与源完全一致。
 """
+
+import json
 import os
 import sys
-import json
+
 import h5py
 import numpy as np
 
@@ -26,7 +28,9 @@ def main():
     n = len(keys)
     rng = np.random.default_rng(0)
     perm = rng.permutation(n)  # 固定排列 -> 各比例为嵌套子集
-    print(f"[SRC] n_traj={n} attrs={ {k: (v.tolist() if hasattr(v,'tolist') else v) for k,v in attrs.items()} }")
+    print(
+        f"[SRC] n_traj={n} attrs={ {k: (v.tolist() if hasattr(v,'tolist') else v) for k,v in attrs.items()} }"
+    )
 
     for pct in PCTS:
         k = max(1, round(n * pct / 100.0))
@@ -44,8 +48,11 @@ def main():
                 fdst.attrs[a] = v
         print(f"[SUB {pct:3d}%] traj={k:3d} frames={n_frames:4d} -> {dst}", flush=True)
         with open(dst.replace(".h5", ".json"), "w") as jf:
-            json.dump({"pct": pct, "n_traj": k, "n_frames": n_frames,
-                       "keys": sel}, jf, indent=2)
+            json.dump(
+                {"pct": pct, "n_traj": k, "n_frames": n_frames, "keys": sel},
+                jf,
+                indent=2,
+            )
     print("[DONE]")
 
 

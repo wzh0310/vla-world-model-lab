@@ -17,6 +17,7 @@
       --data outputs/data/trajectories.h5 --horizon 12 \
       --reward-mode zero --out-dir outputs/abl_no_reward
 """
+
 import argparse
 import json
 import os
@@ -36,13 +37,26 @@ from models.actor_critic import build_from_world_model
 
 
 def parse_args():
-    ap = argparse.ArgumentParser(description="世界模型内想象训练（消融版：奖励来源可控）")
-    ap.add_argument("--ckpt", default=os.path.join(ROOT, "outputs/abl2_stoch48/checkpoints/wm_best.pt"))
-    ap.add_argument("--data", default=os.path.join(ROOT, "outputs/data/trajectories.h5"))
+    ap = argparse.ArgumentParser(
+        description="世界模型内想象训练（消融版：奖励来源可控）"
+    )
+    ap.add_argument(
+        "--ckpt",
+        default=os.path.join(ROOT, "outputs/abl2_stoch48/checkpoints/wm_best.pt"),
+    )
+    ap.add_argument(
+        "--data", default=os.path.join(ROOT, "outputs/data/trajectories.h5")
+    )
     ap.add_argument("--out-dir", required=True)
-    ap.add_argument("--horizon", type=int, default=12, help="想象步数 H（步长消融变量）")
-    ap.add_argument("--reward-mode", choices=["wm", "zero"], default="wm",
-                    help=" imagination 奖励来源：wm=奖励头预测；zero=零奖励（无奖励预测器消融）")
+    ap.add_argument(
+        "--horizon", type=int, default=12, help="想象步数 H（步长消融变量）"
+    )
+    ap.add_argument(
+        "--reward-mode",
+        choices=["wm", "zero"],
+        default="wm",
+        help=" imagination 奖励来源：wm=奖励头预测；zero=零奖励（无奖励预测器消融）",
+    )
     ap.add_argument("--warmup", type=int, default=1)
     ap.add_argument("--batch-size", type=int, default=128)
     ap.add_argument("--epochs", type=int, default=400)
@@ -66,14 +80,25 @@ def parse_args():
 def preload_trajectories(hdf5_path, device):
     data = {}
     with h5py.File(hdf5_path, "r") as f:
-        low = torch.as_tensor(np.asarray(f.attrs["action_low"], np.float32), device=device)
-        high = torch.as_tensor(np.asarray(f.attrs["action_high"], np.float32), device=device)
+        low = torch.as_tensor(
+            np.asarray(f.attrs["action_low"], np.float32), device=device
+        )
+        high = torch.as_tensor(
+            np.asarray(f.attrs["action_high"], np.float32), device=device
+        )
         span = torch.where(high == low, torch.ones_like(high), high - low)
         for k in f.keys():
             if not isinstance(f[k], h5py.Group):
                 continue
-            raw = torch.from_numpy(f[k]["images"][:]).permute(0, 3, 1, 2).float().to(device)
-            small = F.interpolate(raw, size=(64, 64), mode="bilinear", align_corners=False)
+            raw = (
+                torch.from_numpy(f[k]["images"][:])
+                .permute(0, 3, 1, 2)
+                .float()
+                .to(device)
+            )
+            small = F.interpolate(
+                raw, size=(64, 64), mode="bilinear", align_corners=False
+            )
             imgs = small / 127.5 - 1.0
             a = torch.as_tensor(f[k]["actions"][:], dtype=torch.float32, device=device)
             acts = ((a - low) / span * 2.0 - 1.0).clamp(-1.0, 1.0)
@@ -132,7 +157,9 @@ def lambda_return(rewards, values, bootstrap, gamma, lam):
     next_value = bootstrap
     last_return = bootstrap
     for t in reversed(range(H)):
-        last_return = rewards[:, t] + gamma * ((1.0 - lam) * next_value + lam * last_return)
+        last_return = rewards[:, t] + gamma * (
+            (1.0 - lam) * next_value + lam * last_return
+        )
         R[:, t] = last_return
         next_value = values[:, t]
     return R.detach()
@@ -159,18 +186,25 @@ def main():
     opt_critic = torch.optim.Adam(ac.critic.parameters(), lr=args.lr_critic)
     data, keys = preload_trajectories(args.data, dev)
     use_reward = args.reward_mode == "wm"
-    print(f"[ABLTRAIN] 世界模型冻结 | 策略参数={ac.count_parameters():,} 轨迹={len(keys)} "
-          f"H={args.horizon} reward_mode={args.reward_mode}(训练用奖励={use_reward}) "
-          f"γ={args.gamma} λ={args.lam} epochs={1 if args.smoke else args.epochs}", flush=True)
+    print(
+        f"[ABLTRAIN] 世界模型冻结 | 策略参数={ac.count_parameters():,} 轨迹={len(keys)} "
+        f"H={args.horizon} reward_mode={args.reward_mode}(训练用奖励={use_reward}) "
+        f"γ={args.gamma} λ={args.lam} epochs={1 if args.smoke else args.epochs}",
+        flush=True,
+    )
 
     probe_init = sample_init_states(wm, data, keys, args.batch_size, args.warmup)
 
     @torch.no_grad()
     def probe_return():
         # 探针始终用真实奖励头（统一裁判），不受 reward_mode 影响
-        _, _, _, rw, _, _ = imagine_rollout(wm, ac, probe_init, args.horizon,
-                                            sample=False, use_reward=True)
-        disc = torch.pow(args.gamma, torch.arange(args.horizon, device=rw.device, dtype=torch.float32))
+        _, _, _, rw, _, _ = imagine_rollout(
+            wm, ac, probe_init, args.horizon, sample=False, use_reward=True
+        )
+        disc = torch.pow(
+            args.gamma,
+            torch.arange(args.horizon, device=rw.device, dtype=torch.float32),
+        )
         return float((rw * disc).sum(dim=1).mean())
 
     history = []
@@ -180,14 +214,21 @@ def main():
     for ep in range(1, total_epochs + 1):
         init = sample_init_states(wm, data, keys, args.batch_size, args.warmup)
         features, logps, ents, rewards, actions, final_feat = imagine_rollout(
-            wm, ac, init, args.horizon, sample=True, use_reward=use_reward)
+            wm, ac, init, args.horizon, sample=True, use_reward=use_reward
+        )
         rewards = rewards.clamp(-1.0, 1.0)
 
-        values = ac.critic(features.reshape(-1, features.shape[-1])).reshape(features.shape[:2])
+        values = ac.critic(features.reshape(-1, features.shape[-1])).reshape(
+            features.shape[:2]
+        )
         bootstrap = ac.critic(final_feat)
-        R = lambda_return(rewards, values.detach(), bootstrap.detach(), args.gamma, args.lam)
+        R = lambda_return(
+            rewards, values.detach(), bootstrap.detach(), args.gamma, args.lam
+        )
         raw_adv = R - values.detach()
-        adv = (raw_adv - raw_adv.mean(dim=1, keepdim=True)) / (raw_adv.std(dim=1, keepdim=True) + 1.0)
+        adv = (raw_adv - raw_adv.mean(dim=1, keepdim=True)) / (
+            raw_adv.std(dim=1, keepdim=True) + 1.0
+        )
 
         old_logps = logps.detach()
         ratio = torch.exp(logps - old_logps)
@@ -203,8 +244,12 @@ def main():
         opt_actor.zero_grad()
         opt_critic.zero_grad()
         loss.backward()
-        actor_gnorm = torch.nn.utils.clip_grad_norm_(ac.actor.parameters(), args.grad_clip)
-        critic_gnorm = torch.nn.utils.clip_grad_norm_(ac.critic.parameters(), args.grad_clip)
+        actor_gnorm = torch.nn.utils.clip_grad_norm_(
+            ac.actor.parameters(), args.grad_clip
+        )
+        critic_gnorm = torch.nn.utils.clip_grad_norm_(
+            ac.critic.parameters(), args.grad_clip
+        )
         opt_actor.step()
         opt_critic.step()
 
@@ -225,27 +270,42 @@ def main():
             if pv > best_probe:
                 best_probe, best_epoch = pv, ep
                 import copy
+
                 best_actor_sd = copy.deepcopy(ac.actor.state_dict())
                 best_critic_sd = copy.deepcopy(ac.critic.state_dict())
         if ep == 1 or ep % args.log_interval == 0 or args.smoke:
-            pv_tag = f" probe={rec.get('probe_return', 0):.4f}" if ep == 1 or ep % args.eval_interval == 0 else ""
-            print(f"[ABLTRAIN] ep {ep:>4}/{total_epochs} loss={rec['loss']:.5f} "
-                  f"value={rec['value_loss']:.5f} entropy={rec['entropy']:.4f} "
-                  f"rew={rec['imagined_reward']:.5f} a_gnorm={rec['actor_gnorm']:.4f}{pv_tag}", flush=True)
+            pv_tag = (
+                f" probe={rec.get('probe_return', 0):.4f}"
+                if ep == 1 or ep % args.eval_interval == 0
+                else ""
+            )
+            print(
+                f"[ABLTRAIN] ep {ep:>4}/{total_epochs} loss={rec['loss']:.5f} "
+                f"value={rec['value_loss']:.5f} entropy={rec['entropy']:.4f} "
+                f"rew={rec['imagined_reward']:.5f} a_gnorm={rec['actor_gnorm']:.4f}{pv_tag}",
+                flush=True,
+            )
 
     if best_epoch > 0 and not args.smoke:
         ac.actor.load_state_dict(best_actor_sd)
         ac.critic.load_state_dict(best_critic_sd)
-        print(f"[ABLTRAIN] 载入最优权重: epoch={best_epoch} probe={best_probe:.5f}", flush=True)
+        print(
+            f"[ABLTRAIN] 载入最优权重: epoch={best_epoch} probe={best_probe:.5f}",
+            flush=True,
+        )
 
     ckpt_out = {
-        "actor": ac.actor.state_dict(), "critic": ac.critic.state_dict(),
-        "best_epoch": best_epoch, "best_probe_return": round(best_probe, 5),
-        "feat_dim": wm.feat_dim, "act_dim": ac.act_dim,
+        "actor": ac.actor.state_dict(),
+        "critic": ac.critic.state_dict(),
+        "best_epoch": best_epoch,
+        "best_probe_return": round(best_probe, 5),
+        "feat_dim": wm.feat_dim,
+        "act_dim": ac.act_dim,
         "hidden": [256, 256],
         "action_low": [-0.02, -0.02, -0.02, 0.0],
         "action_high": [0.02, 0.02, 0.02, 1.0],
-        "wm_ckpt": args.ckpt, "args": vars(args),
+        "wm_ckpt": args.ckpt,
+        "args": vars(args),
     }
     policy_path = os.path.join(args.out_dir, "imagine_policy.pt")
     torch.save(ckpt_out, policy_path)
@@ -254,22 +314,41 @@ def main():
     k = max(1, n // 10)
     early_rew = float(np.mean([h["imagined_reward"] for h in history[:k]]))
     late_rew = float(np.mean([h["imagined_reward"] for h in history[-k:]]))
-    early_probe = float(np.mean([h["probe_return"] for h in history[:k] if "probe_return" in h])) if any("probe_return" in h for h in history[:k]) else None
-    late_probe = float(np.mean([h["probe_return"] for h in history[-k:] if "probe_return" in h])) if any("probe_return" in h for h in history[-k:]) else None
+    early_probe = (
+        float(np.mean([h["probe_return"] for h in history[:k] if "probe_return" in h]))
+        if any("probe_return" in h for h in history[:k])
+        else None
+    )
+    late_probe = (
+        float(np.mean([h["probe_return"] for h in history[-k:] if "probe_return" in h]))
+        if any("probe_return" in h for h in history[-k:])
+        else None
+    )
     summary = {
-        "epochs": n, "elapsed_sec": round(time.time() - t0, 1),
-        "reward_mode": args.reward_mode, "horizon": args.horizon,
-        "reward_early": round(early_rew, 5), "reward_late": round(late_rew, 5),
+        "epochs": n,
+        "elapsed_sec": round(time.time() - t0, 1),
+        "reward_mode": args.reward_mode,
+        "horizon": args.horizon,
+        "reward_early": round(early_rew, 5),
+        "reward_late": round(late_rew, 5),
         "probe_early": round(early_probe, 5) if early_probe is not None else None,
         "probe_late": round(late_probe, 5) if late_probe is not None else None,
-        "best_probe_return": round(best_probe, 5), "best_epoch": best_epoch,
+        "best_probe_return": round(best_probe, 5),
+        "best_epoch": best_epoch,
         "policy_path": policy_path,
     }
-    with open(os.path.join(args.out_dir, "train_summary.json"), "w", encoding="utf-8") as fp:
-        json.dump({"summary": summary, "history": history}, fp, ensure_ascii=False, indent=2)
-    print(f"[ABLTRAIN] 完成 {n} epoch 用时 {summary['elapsed_sec']}s | "
-          f"reward_mode={args.reward_mode} probe {summary['probe_early']}->{summary['probe_late']} "
-          f"(best={best_probe:.5f}@{best_epoch})", flush=True)
+    with open(
+        os.path.join(args.out_dir, "train_summary.json"), "w", encoding="utf-8"
+    ) as fp:
+        json.dump(
+            {"summary": summary, "history": history}, fp, ensure_ascii=False, indent=2
+        )
+    print(
+        f"[ABLTRAIN] 完成 {n} epoch 用时 {summary['elapsed_sec']}s | "
+        f"reward_mode={args.reward_mode} probe {summary['probe_early']}->{summary['probe_late']} "
+        f"(best={best_probe:.5f}@{best_epoch})",
+        flush=True,
+    )
     print("ABLATION_TRAIN_OK", flush=True)
 
 

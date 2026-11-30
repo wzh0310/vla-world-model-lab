@@ -13,7 +13,9 @@ from pathlib import Path
 from .runtime import ROOT, PipelineError, run_script
 
 
-def plot_success_bars(summary_json: str, out_png: str, script_rel: str | None = None) -> int:
+def plot_success_bars(
+    summary_json: str, out_png: str, script_rel: str | None = None
+) -> int:
     """调用指定绘图脚本生成成功率柱状图。
 
     script_rel 默认指向跨任务绘图脚本；泛化类图可显式传入对应脚本路径。

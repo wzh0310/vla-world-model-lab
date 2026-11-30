@@ -5,6 +5,7 @@
 示例图来自官方项目页 openvla.github.io 的 teaser 机器人观测画面。
 输出 7 维末端增量动作，并记录耗时 / 显存基线。
 """
+
 import argparse
 import json
 import os
@@ -31,13 +32,20 @@ def parse_args():
 def main():
     args = parse_args()
     root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-    image_path = args.image or os.path.join(root, "results", "openvla_official_demo.jpg")
-    out_path = args.out or os.path.join(root, "results", "openvla_official_demo_inference.json")
+    image_path = args.image or os.path.join(
+        root, "results", "openvla_official_demo.jpg"
+    )
+    out_path = args.out or os.path.join(
+        root, "results", "openvla_official_demo_inference.json"
+    )
 
     processor = AutoProcessor.from_pretrained(args.model_dir, trust_remote_code=True)
     model = AutoModelForVision2Seq.from_pretrained(
-        args.model_dir, torch_dtype=torch.bfloat16, attn_implementation="sdpa",
-        low_cpu_mem_usage=True, trust_remote_code=True,
+        args.model_dir,
+        torch_dtype=torch.bfloat16,
+        attn_implementation="sdpa",
+        low_cpu_mem_usage=True,
+        trust_remote_code=True,
     ).to(args.device)
     model.eval()
     image = Image.open(image_path).convert("RGB").resize((224, 224), Image.LANCZOS)
@@ -45,12 +53,16 @@ def main():
     inputs = processor(prompt, image).to(args.device, dtype=torch.bfloat16)
 
     with torch.inference_mode():
-        model.predict_action(**inputs, unnorm_key=args.unnorm_key, do_sample=False)  # 预热
+        model.predict_action(
+            **inputs, unnorm_key=args.unnorm_key, do_sample=False
+        )  # 预热
         torch.cuda.synchronize()
         times = []
         for _ in range(args.repeats):
             t0 = time.perf_counter()
-            action = model.predict_action(**inputs, unnorm_key=args.unnorm_key, do_sample=False)
+            action = model.predict_action(
+                **inputs, unnorm_key=args.unnorm_key, do_sample=False
+            )
             torch.cuda.synchronize()
             times.append(time.perf_counter() - t0)
 
@@ -64,8 +76,10 @@ def main():
         "reserved_gb": round(torch.cuda.memory_reserved() / 1e9, 3),
     }
     rec = {
-        "image": image_path, "instruction": args.instruction,
-        "prompt": prompt, "unnorm_key": args.unnorm_key,
+        "image": image_path,
+        "instruction": args.instruction,
+        "prompt": prompt,
+        "unnorm_key": args.unnorm_key,
         "action_raw": {n: round(float(v), 5) for n, v in zip(names, raw)},
         "action_normalized": {n: round(float(v), 5) for n, v in zip(names, norm)},
         "latency_s": {

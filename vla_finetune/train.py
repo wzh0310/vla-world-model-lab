@@ -44,10 +44,12 @@ def parse_args() -> argparse.Namespace:
         description="OpenVLA QLoRA 微调统一入口",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
-    ap.add_argument("--profile", default="default",
-                    help="配置预设名，对应 configs/<profile>.yaml")
-    ap.add_argument("--config", default=None,
-                    help="直接使用指定 YAML 配置（覆盖 --profile）")
+    ap.add_argument(
+        "--profile", default="default", help="配置预设名，对应 configs/<profile>.yaml"
+    )
+    ap.add_argument(
+        "--config", default=None, help="直接使用指定 YAML 配置（覆盖 --profile）"
+    )
     ap.add_argument("--dry-run", action="store_true", help="只打印命令不执行")
     ap.add_argument("--smoke", action="store_true", help="1%% 数据贯通验证")
     ap.add_argument("--epochs", type=int, default=None)
@@ -74,8 +76,16 @@ def main() -> int:
         # 把统一配置写回一个临时扁平 YAML 供底层 --config 使用：
         # 直接把分节原文件传给底层即可（底层 load_yaml 同样展开分节），
         # 这里仅校验关键字段存在。
-        required_keys = {"model_dir", "hf_dataset", "norm_stats", "out_dir",
-                         "action_dim", "unnorm_key", "lora_rank", "lora_alpha"}
+        required_keys = {
+            "model_dir",
+            "hf_dataset",
+            "norm_stats",
+            "out_dir",
+            "action_dim",
+            "unnorm_key",
+            "lora_rank",
+            "lora_alpha",
+        }
         missing_keys = sorted(required_keys - set(flat))
         if missing_keys:
             raise PipelineError(f"配置缺少必需字段: {missing_keys}（文件: {cfg_path}）")
@@ -84,8 +94,11 @@ def main() -> int:
             require_paths(flat["model_dir"], flat["hf_dataset"], flat["norm_stats"])
 
         backend_args = {
-            "config": str(Path(cfg_path).relative_to(_ROOT)) if Path(cfg_path).is_absolute()
-            else str(cfg_path),
+            "config": (
+                str(Path(cfg_path).relative_to(_ROOT))
+                if Path(cfg_path).is_absolute()
+                else str(cfg_path)
+            ),
             "smoke": args.smoke,
             "epochs": args.epochs,
             "batch_size": args.batch_size,

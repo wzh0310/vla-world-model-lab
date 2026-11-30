@@ -14,6 +14,7 @@
       --policy outputs/imagine_policy_full/imagine_policy.pt \
       --episodes 20
 """
+
 import argparse
 import json
 import os
@@ -34,8 +35,13 @@ from models.actor_critic import ActorCritic, ActionScaler
 
 
 def parse_args():
-    ap = argparse.ArgumentParser(description="想象策略零样本迁移评估（PushCube 真实环境）")
-    ap.add_argument("--policy", default=os.path.join(ROOT, "outputs/imagine_policy_full/imagine_policy.pt"))
+    ap = argparse.ArgumentParser(
+        description="想象策略零样本迁移评估（PushCube 真实环境）"
+    )
+    ap.add_argument(
+        "--policy",
+        default=os.path.join(ROOT, "outputs/imagine_policy_full/imagine_policy.pt"),
+    )
     ap.add_argument("--episodes", type=int, default=20)
     ap.add_argument("--max-steps", type=int, default=50)
     ap.add_argument("--device", default="cpu")
@@ -61,11 +67,18 @@ def load_components(policy_path, device):
     enc = ConvEncoder(latent_dim=latent).to(device)
     rssm = RSSM(stoch_dim=stoch, det_dim=det, action_dim=4, embed_dim=latent).to(device)
     sd = wm["model"]
-    enc.load_state_dict({k[len("encoder."):]: v for k, v in sd.items() if k.startswith("encoder.")})
-    rssm.load_state_dict({k[len("rssm."):]: v for k, v in sd.items() if k.startswith("rssm.")})
+    enc.load_state_dict(
+        {k[len("encoder.") :]: v for k, v in sd.items() if k.startswith("encoder.")}
+    )
+    rssm.load_state_dict(
+        {k[len("rssm.") :]: v for k, v in sd.items() if k.startswith("rssm.")}
+    )
 
-    ac = ActorCritic(feat_dim=p["feat_dim"], act_dim=p["act_dim"],
-                     hidden=tuple(p.get("hidden", [256, 256]))).to(device)
+    ac = ActorCritic(
+        feat_dim=p["feat_dim"],
+        act_dim=p["act_dim"],
+        hidden=tuple(p.get("hidden", [256, 256])),
+    ).to(device)
     ac.actor.load_state_dict(p["actor"])
     ac.critic.load_state_dict(p["critic"])
 
@@ -78,27 +91,29 @@ def load_components(policy_path, device):
 def obs_to_tensor(img, device):
     """(H,W,3) uint8 -> (1,3,64,64) 归一化 [-1,1]，与训练预处理一致。"""
     pil = Image.fromarray(img).resize((64, 64), Image.BILINEAR)
-    arr = np.asarray(pil, dtype=np.float32) / 127.5 - 1.0     # [-1,1]
+    arr = np.asarray(pil, dtype=np.float32) / 127.5 - 1.0  # [-1,1]
     t = torch.from_numpy(arr.transpose(2, 0, 1)).unsqueeze(0).to(device)
     return t.float()
 
 
 @torch.no_grad()
-def run_episode(env, enc, rssm, ac, scaler, latent, device, seed, max_steps, deterministic):
+def run_episode(
+    env, enc, rssm, ac, scaler, latent, device, seed, max_steps, deterministic
+):
     obs, info = env.reset(seed=seed)
     state = rssm.initial_state(1, device=device)
     total_reward, steps, success = 0.0, 0, False
     prev_act_norm = torch.zeros(1, 4, device=device)
     for t in range(max_steps):
         img = obs["image"] if isinstance(obs, dict) else obs
-        embed = enc(obs_to_tensor(img, device))                 # (1,latent) 编码器返回 (mu, logvar)?
+        embed = enc(obs_to_tensor(img, device))  # (1,latent) 编码器返回 (mu, logvar)?
         if isinstance(embed, (tuple, list)):
             embed = embed[0]
         # 用上一动作 + 当前帧嵌入做后验推断，跟踪真实环境隐状态
         state, _ = rssm.observe(state, prev_act_norm, embed)
-        feat = rssm.get_feature(state)                          # (1,F)
+        feat = rssm.get_feature(state)  # (1,F)
         act_norm = ac.actor.sample(feat, deterministic=deterministic)  # (1,4)
-        real = scaler.to_env(act_norm).cpu().numpy()[0]         # 映射回真实动作范围
+        real = scaler.to_env(act_norm).cpu().numpy()[0]  # 映射回真实动作范围
         real = np.clip(real, env.action_space.low, env.action_space.high)
         obs, reward, term, trunc, info = env.step(real)
         total_reward += float(reward)
@@ -111,8 +126,12 @@ def run_episode(env, enc, rssm, ac, scaler, latent, device, seed, max_steps, det
     dist = float(np.linalg.norm(cube[:2] - np.array([0.82, -0.12])))
     success = bool(dist < 0.03)
     steps = int(info.get("steps", steps))
-    return {"success": success, "steps": steps, "dist": round(dist, 4),
-            "total_reward": round(total_reward, 3)}
+    return {
+        "success": success,
+        "steps": steps,
+        "dist": round(dist, 4),
+        "total_reward": round(total_reward, 3),
+    }
 
 
 def main():
@@ -123,20 +142,41 @@ def main():
     os.makedirs(out_dir, exist_ok=True)
 
     from envs.push_cube_env import PushCubeEnv
-    enc, rssm, ac, scaler, latent, device = load_components(args.policy, args.device)
-    print(f"[EVALPOL] 模型就绪: latent={latent} feat={ac.feat_dim} 设备={device} "
-          f"回合={args.episodes} max_steps={args.max_steps}", flush=True)
 
-    env = PushCubeEnv(image_obs=True, max_episode_steps=args.max_steps,
-                      obs_mode="image", rgb_preset="demo", randomize_start=True)
+    enc, rssm, ac, scaler, latent, device = load_components(args.policy, args.device)
+    print(
+        f"[EVALPOL] 模型就绪: latent={latent} feat={ac.feat_dim} 设备={device} "
+        f"回合={args.episodes} max_steps={args.max_steps}",
+        flush=True,
+    )
+
+    env = PushCubeEnv(
+        image_obs=True,
+        max_episode_steps=args.max_steps,
+        obs_mode="image",
+        rgb_preset="demo",
+        randomize_start=True,
+    )
     results = []
     for ep in range(args.episodes):
-        rec = run_episode(env, enc, rssm, ac, scaler, latent, device,
-                          seed=args.seed + ep, max_steps=args.max_steps,
-                          deterministic=args.deterministic)
+        rec = run_episode(
+            env,
+            enc,
+            rssm,
+            ac,
+            scaler,
+            latent,
+            device,
+            seed=args.seed + ep,
+            max_steps=args.max_steps,
+            deterministic=args.deterministic,
+        )
         results.append(rec)
-        print(f"[EVALPOL] ep {ep+1:>2}/{args.episodes} success={rec['success']} "
-              f"steps={rec['steps']} reward={rec['total_reward']:.3f}", flush=True)
+        print(
+            f"[EVALPOL] ep {ep+1:>2}/{args.episodes} success={rec['success']} "
+            f"steps={rec['steps']} reward={rec['total_reward']:.3f}",
+            flush=True,
+        )
     env.close()
 
     successes = [r for r in results if r["success"]]
@@ -145,17 +185,31 @@ def main():
         "episodes": args.episodes,
         "success_rate": round(len(successes) / args.episodes, 4),
         "avg_steps_all": round(float(np.mean([r["steps"] for r in results])), 2),
-        "avg_steps_success": round(float(np.mean([r["steps"] for r in successes])), 2) if successes else None,
-        "avg_total_reward": round(float(np.mean([r["total_reward"] for r in results])), 3),
+        "avg_steps_success": (
+            round(float(np.mean([r["steps"] for r in successes])), 2)
+            if successes
+            else None
+        ),
+        "avg_total_reward": round(
+            float(np.mean([r["total_reward"] for r in results])), 3
+        ),
         "avg_final_dist": round(float(np.nanmean(dists)), 4),
         "min_final_dist": round(float(np.nanmin(dists)), 4),
         "deterministic": args.deterministic,
     }
     with open(os.path.join(out_dir, "eval_real_env.json"), "w", encoding="utf-8") as fp:
-        json.dump({"summary": summary, "episodes_detail": results}, fp, ensure_ascii=False, indent=2)
-    print(f"[EVALPOL] 汇总: 成功率={summary['success_rate']:.0%} "
-          f"成功步数均值={summary['avg_steps_success']} "
-          f"平均累计奖励={summary['avg_total_reward']:.3f}", flush=True)
+        json.dump(
+            {"summary": summary, "episodes_detail": results},
+            fp,
+            ensure_ascii=False,
+            indent=2,
+        )
+    print(
+        f"[EVALPOL] 汇总: 成功率={summary['success_rate']:.0%} "
+        f"成功步数均值={summary['avg_steps_success']} "
+        f"平均累计奖励={summary['avg_total_reward']:.3f}",
+        flush=True,
+    )
     print("EVAL_IMAGINE_POLICY_OK", flush=True)
 
 

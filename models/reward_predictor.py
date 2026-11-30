@@ -9,6 +9,7 @@
 
 该模块从原 models/heads.py 拆出；原 heads.py 保留 RewardHead/ValueHead 的转发导入。
 """
+
 from typing import Tuple
 
 import torch
@@ -26,8 +27,10 @@ class _BaseHead(nn.Sequential):
         if feat_dim < 1 or h1 < 1 or h2 < 1:
             raise ValueError("特征维度与隐藏层维度必须为正整数")
         super().__init__(
-            nn.Linear(feat_dim, h1), nn.SiLU(),
-            nn.Linear(h1, h2), nn.SiLU(),
+            nn.Linear(feat_dim, h1),
+            nn.SiLU(),
+            nn.Linear(h1, h2),
+            nn.SiLU(),
             nn.Linear(h2, 1),
         )
 
@@ -45,6 +48,12 @@ if __name__ == "__main__":
     rh, vh = RewardHead(264), ValueHead(264)
     feat = torch.randn(5, 264)
     assert rh(feat).shape == (5, 1) and vh(feat).shape == (5, 1)
-    assert set(rh.state_dict().keys()) == {"0.weight", "0.bias", "2.weight", "2.bias",
-                                           "4.weight", "4.bias"}
+    assert set(rh.state_dict().keys()) == {
+        "0.weight",
+        "0.bias",
+        "2.weight",
+        "2.bias",
+        "4.weight",
+        "4.bias",
+    }
     print("REWARD_PREDICTOR_OK")

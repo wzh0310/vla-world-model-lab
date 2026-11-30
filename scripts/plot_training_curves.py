@@ -5,14 +5,16 @@
 运行容器环境：vla。产出 outputs/wm_mixtrain/training_curves.png。
 图例用英文（容器无中文字体）。
 """
+
 import os
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-from torch.utils.tensorboard import SummaryWriter  # noqa: F401  确保 event parser 可用
 from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
+from torch.utils.tensorboard import SummaryWriter  # noqa: F401  确保 event parser 可用
 
 ROOT = "/data/wzh/robot/vla-world-model-lab"
 LOGDIR = os.path.join(ROOT, "outputs/wm_mixtrain/logs")
@@ -81,14 +83,19 @@ def main():
         s, v = read_scalar(tag)
         if len(s):
             axes[1, 1].plot(s, v, marker="o", label=label, color=color, lw=2)
-            axes[1, 1].axhline(0.6, ls="--", color="gray", alpha=0.6, label="target 0.6")
+            axes[1, 1].axhline(
+                0.6, ls="--", color="gray", alpha=0.6, label="target 0.6"
+            )
     axes[1, 1].set_xlabel("Train step")
     axes[1, 1].set_ylabel("SSIM")
     axes[1, 1].set_title("Periodic open-loop evaluation (20 steps)")
     axes[1, 1].legend(fontsize=9)
     axes[1, 1].grid(alpha=0.3)
 
-    fig.suptitle("World Model Full Training (mixed dataset) (5000 steps, mixed dataset)", fontsize=13)
+    fig.suptitle(
+        "World Model Full Training (mixed dataset) (5000 steps, mixed dataset)",
+        fontsize=13,
+    )
     fig.tight_layout()
     fig.savefig(OUT, dpi=140)
     plt.close(fig)

@@ -25,8 +25,11 @@ from .action_utils import ActionTokenizer, expand_4d_to_7d
 IGNORE_INDEX = -100
 
 # 与 vla_adapter 同源：按文件路径加载，规避 utils 包遮蔽
-_ADAPTER_PATH = os.path.abspath(os.path.join(
-    os.path.dirname(__file__), "..", "..", "vla", "utils", "vla_adapter.py"))
+_ADAPTER_PATH = os.path.abspath(
+    os.path.join(
+        os.path.dirname(__file__), "..", "..", "vla", "utils", "vla_adapter.py"
+    )
+)
 _spec = importlib.util.spec_from_file_location("vla_adapter_ft", _ADAPTER_PATH)
 _adapter = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_adapter)
@@ -64,7 +67,9 @@ class HFDatasetForTrainer(Dataset):
 class TrainerCollator:
     """把样本整理成 OpenVLA forward batch；prompt 与动作 token 严格对齐。"""
 
-    def __init__(self, processor, action_tokenizer: ActionTokenizer, action_dim: int = 7):
+    def __init__(
+        self, processor, action_tokenizer: ActionTokenizer, action_dim: int = 7
+    ):
         self.processor = processor
         self.tokenizer = action_tokenizer
         self.action_dim = action_dim
@@ -74,21 +79,23 @@ class TrainerCollator:
         images = [x["image"] for x in items]
         # processor 内部按 DINOv2 / SigLIP 双主干口径归一化，输出 pixel_values [B,6,224,224]
         # 不同指令 token 长度不同，必须 padding 才能组成 batch tensor。
-        encoded = self.processor(text=prompts, images=images,
-                                 padding=True, return_tensors="pt")
+        encoded = self.processor(
+            text=prompts, images=images, padding=True, return_tensors="pt"
+        )
         input_ids = encoded["input_ids"]
         attention_mask = encoded["attention_mask"]
 
-        actions = np.stack([
-            expand_4d_to_7d(x["action"]) for x in items
-        ])  # [B,7] 归一化域
+        actions = np.stack(
+            [expand_4d_to_7d(x["action"]) for x in items]
+        )  # [B,7] 归一化域
         action_tokens = torch.from_numpy(self.tokenizer.encode(actions)).long()  # [B,7]
 
         new_input_ids = torch.cat([input_ids, action_tokens], dim=1)
         new_attention_mask = torch.cat(
-            [attention_mask, torch.ones_like(action_tokens)], dim=1)
+            [attention_mask, torch.ones_like(action_tokens)], dim=1
+        )
         labels = torch.full_like(new_input_ids, IGNORE_INDEX)
-        labels[:, input_ids.shape[1]:] = action_tokens
+        labels[:, input_ids.shape[1] :] = action_tokens
 
         return {
             "input_ids": new_input_ids,

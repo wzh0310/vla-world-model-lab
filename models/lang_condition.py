@@ -10,6 +10,7 @@
   LanguageProjector(in_dim=384, lang_dim=32) -> (B,lang_dim)
   make_lang(raw_emb, projector, enabled)      便捷封装：raw(384) -> proj(lang_dim) 或 None
 """
+
 from typing import Optional
 
 import torch
@@ -29,25 +30,42 @@ class LanguageProjector(nn.Module):
             raise ValueError("语言投影维度必须为正整数")
         self.in_dim, self.lang_dim = int(in_dim), int(lang_dim)
         self.net = nn.Sequential(
-            nn.Linear(self.in_dim, hidden_dim), nn.SiLU(),
+            nn.Linear(self.in_dim, hidden_dim),
+            nn.SiLU(),
             nn.Linear(hidden_dim, self.lang_dim),
             nn.LayerNorm(self.lang_dim),
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """把预训练语言 embedding 投影到动力学输入维度。
+
+        Args:
+            x: MiniLM 句向量，形状 (B, in_dim)，默认 in_dim=384。
+
+        Returns:
+            torch.Tensor: 形状 (B, lang_dim) 的条件向量。"""
         if x.ndim == 1:
             x = x.unsqueeze(0)
         if x.shape[-1] != self.in_dim:
-            raise ValueError(f"语言 embedding 维度应为 {self.in_dim}，得到 {x.shape[-1]}")
+            raise ValueError(
+                f"语言 embedding 维度应为 {self.in_dim}，得到 {x.shape[-1]}"
+            )
         out = self.net(x.float())
         return torch.nn.functional.normalize(out, p=2, dim=-1)
 
     def count_parameters(self) -> int:
+        """统计语言投影层参数量。
+
+        Returns:
+            int: 参数个数。"""
         return sum(p.numel() for p in self.parameters() if p.requires_grad)
 
 
-def make_lang(raw_emb: Optional[torch.Tensor], projector: Optional[LanguageProjector],
-              enabled: bool) -> Optional[torch.Tensor]:
+def make_lang(
+    raw_emb: Optional[torch.Tensor],
+    projector: Optional[LanguageProjector],
+    enabled: bool,
+) -> Optional[torch.Tensor]:
     """把原始文本 embedding 经投影器得到条件向量；未启用或无投影器时返回 None。
 
     enabled=False 的讨论：即使传入 raw_emb 也返回 None，保证动力学走原路径。

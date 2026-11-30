@@ -38,7 +38,6 @@ sys.path.insert(0, "/data/wzh/robot/mujoco-studio-lab")
 
 from envs.push_cube_env import PushCubeEnv  # noqa: E402
 
-
 DEFAULT_INSTRUCTIONS = [
     "push the cube to the red target",
     "move the cube to the red circle",
@@ -52,22 +51,34 @@ def parse_args():
     ap.add_argument("--quant", choices=("none", "int4"), default="none")
     ap.add_argument("--device", default="cuda:0")
     ap.add_argument("--unnorm-key", default="bridge_orig")
-    ap.add_argument("--instructions", nargs="+", default=DEFAULT_INSTRUCTIONS,
-                    help="一条或多条英文指令，每条跑一个完整回合")
+    ap.add_argument(
+        "--instructions",
+        nargs="+",
+        default=DEFAULT_INSTRUCTIONS,
+        help="一条或多条英文指令，每条跑一个完整回合",
+    )
     ap.add_argument("--max-steps", type=int, default=30, help="每回合最大步数")
     ap.add_argument("--scale", type=float, default=0.02, help="位置增量映射上限（米）")
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--out-dir", default=os.path.join(ROOT, "results", "vla_closed_loop"))
+    ap.add_argument(
+        "--out-dir", default=os.path.join(ROOT, "results", "vla_closed_loop")
+    )
     ap.add_argument("--save-frames", action="store_true", help="保存每步环境截图")
-    ap.add_argument("--diagnose", action="store_true",
-                    help="额外跑通道顺序/方向反转诊断（每条指令首步）")
+    ap.add_argument(
+        "--diagnose",
+        action="store_true",
+        help="额外跑通道顺序/方向反转诊断（每条指令首步）",
+    )
     return ap.parse_args()
 
 
 def make_env(args):
     return PushCubeEnv(
-        obs_mode="both", rgb_preset="demo", render_camera="global_cam",
-        render_mode="rgb_array", randomize_start=False,
+        obs_mode="both",
+        rgb_preset="demo",
+        render_camera="global_cam",
+        render_mode="rgb_array",
+        randomize_start=False,
         max_episode_steps=args.max_steps,
     )
 
@@ -105,11 +116,13 @@ def run_episode(env, policy, instruction, args, ep_idx):
             flip = policy.predict(rgb, instruction, scale=args.scale, flip_xyz=True)
             rec["diagnosis"] = {
                 "bgr_mapped_4d": bgr["mapped_4d"],
-                "bgr_delta_vs_rgb": [round(bgr["mapped_4d"][i] - mapped[i], 6)
-                                     for i in range(3)],
+                "bgr_delta_vs_rgb": [
+                    round(bgr["mapped_4d"][i] - mapped[i], 6) for i in range(3)
+                ],
                 "flip_mapped_4d": flip["mapped_4d"],
-                "flip_delta_vs_rgb": [round(flip["mapped_4d"][i] - mapped[i], 6)
-                                      for i in range(3)],
+                "flip_delta_vs_rgb": [
+                    round(flip["mapped_4d"][i] - mapped[i], 6) for i in range(3)
+                ],
             }
 
         # 4) 环境步进
@@ -128,7 +141,9 @@ def run_episode(env, policy, instruction, args, ep_idx):
             "ee_delta": [round(float(v), 6) for v in (ee_after - ee_before)],
             "cube_xy": [round(float(v), 6) for v in cube_xy],
             "dist_to_target": round(dist, 6),
-            "dist_delta": round(dist - (records[-1]["dist_to_target"] if records else dist0), 6),
+            "dist_delta": round(
+                dist - (records[-1]["dist_to_target"] if records else dist0), 6
+            ),
             "reward": round(float(reward), 6),
             "latency_s": rec["latency_s"],
             "vram_reserved_gb": rec["vram_reserved_gb"],
@@ -139,7 +154,8 @@ def run_episode(env, policy, instruction, args, ep_idx):
 
         if args.save_frames and ((step + 1) % 5 == 0 or term or trunc):
             Image.fromarray(env.render()).save(
-                os.path.join(frames_dir, f"step_{step + 1:04d}.png"))
+                os.path.join(frames_dir, f"step_{step + 1:04d}.png")
+            )
         if term or trunc:
             break
 
@@ -162,27 +178,40 @@ def run_episode(env, policy, instruction, args, ep_idx):
         "vram_reserved_gb": policy.memory_gb()["reserved"],
     }
     with open(os.path.join(out_dir, "episode.json"), "w", encoding="utf-8") as f:
-        json.dump({"summary": summary, "steps": records}, f, ensure_ascii=False, indent=2)
+        json.dump(
+            {"summary": summary, "steps": records}, f, ensure_ascii=False, indent=2
+        )
 
-    print(f"[EPISODE {ep_idx}] 指令='{instruction}' 步数={len(records)} "
-          f"距离 {dist0:.4f}→{summary['dist_end']:.4f} (最小 {summary['dist_min']:.4f}) "
-          f"success={success} reward={summary['total_reward']:.2f} "
-          f"耗时={wall:.1f}s", flush=True)
+    print(
+        f"[EPISODE {ep_idx}] 指令='{instruction}' 步数={len(records)} "
+        f"距离 {dist0:.4f}→{summary['dist_end']:.4f} (最小 {summary['dist_min']:.4f}) "
+        f"success={success} reward={summary['total_reward']:.2f} "
+        f"耗时={wall:.1f}s",
+        flush=True,
+    )
     return summary
 
 
 def main():
     args = parse_args()
     os.makedirs(args.out_dir, exist_ok=True)
-    print(f"[闭环] 指令数={len(args.instructions)} 每回合步数={args.max_steps} "
-          f"精度={args.quant} 映射量程=±{args.scale}m", flush=True)
+    print(
+        f"[闭环] 指令数={len(args.instructions)} 每回合步数={args.max_steps} "
+        f"精度={args.quant} 映射量程=±{args.scale}m",
+        flush=True,
+    )
     t0 = time.perf_counter()
     policy = OpenVLAPolicy(
-        model_dir=args.model_dir, quant=args.quant, device=args.device,
+        model_dir=args.model_dir,
+        quant=args.quant,
+        device=args.device,
         unnorm_key=args.unnorm_key,
     )
-    print(f"[闭环] 模型加载完成，参数量={policy.n_params / 1e9:.2f}B "
-          f"显存={policy.memory_gb()} 耗时={time.perf_counter() - t0:.1f}s", flush=True)
+    print(
+        f"[闭环] 模型加载完成，参数量={policy.n_params / 1e9:.2f}B "
+        f"显存={policy.memory_gb()} 耗时={time.perf_counter() - t0:.1f}s",
+        flush=True,
+    )
 
     env = make_env(args)
     summaries = []
@@ -192,22 +221,40 @@ def main():
 
     overall = {
         "config": {
-            "quant": args.quant, "unnorm_key": args.unnorm_key,
-            "scale_m": args.scale, "max_steps": args.max_steps,
-            "seed": args.seed, "n_instructions": len(args.instructions),
+            "quant": args.quant,
+            "unnorm_key": args.unnorm_key,
+            "scale_m": args.scale,
+            "max_steps": args.max_steps,
+            "seed": args.seed,
+            "n_instructions": len(args.instructions),
             "model_dir": args.model_dir,
         },
         "episodes": summaries,
-        "success_rate": round(sum(s["success"] for s in summaries) / max(len(summaries), 1), 4),
-        "mean_latency_s": round(float(np.mean([s["latency_mean_s"] for s in summaries
-                                                if s["latency_mean_s"] is not None])), 4),
+        "success_rate": round(
+            sum(s["success"] for s in summaries) / max(len(summaries), 1), 4
+        ),
+        "mean_latency_s": round(
+            float(
+                np.mean(
+                    [
+                        s["latency_mean_s"]
+                        for s in summaries
+                        if s["latency_mean_s"] is not None
+                    ]
+                )
+            ),
+            4,
+        ),
         "total_wall_s": round(time.perf_counter() - t0, 2),
     }
     with open(os.path.join(args.out_dir, "summary.json"), "w", encoding="utf-8") as f:
         json.dump(overall, f, ensure_ascii=False, indent=2)
-    print(f"[闭环] 全部完成：成功率={overall['success_rate']} "
-          f"平均单步耗时={overall['mean_latency_s']}s "
-          f"总耗时={overall['total_wall_s']}s", flush=True)
+    print(
+        f"[闭环] 全部完成：成功率={overall['success_rate']} "
+        f"平均单步耗时={overall['mean_latency_s']}s "
+        f"总耗时={overall['total_wall_s']}s",
+        flush=True,
+    )
     print(f"[闭环] 结果目录: {args.out_dir}", flush=True)
 
 

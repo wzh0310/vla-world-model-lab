@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """汇总跨任务与横向对比：VLA 基线 / VLA few-shot / ACT，生成对比表与 JSON。"""
+
 import json
 from pathlib import Path
 
@@ -29,13 +30,17 @@ def main():
         "| 策略 | 左边 | 右边 | 总体 | 平均距离改善(m) |",
         "| --- | --- | --- | --- | --- |",
     ]
-    for name, d in [("VLA 基线（未适配）", base),
-                    ("VLA few-shot（5条示教）", few),
-                    ("ACT（同场景对照）", act)]:
+    for name, d in [
+        ("VLA 基线（未适配）", base),
+        ("VLA few-shot（5条示教）", few),
+        ("ACT（同场景对照）", act),
+    ]:
         ov = d["summary"]["overall"]
-        lines.append(f"| {name} | {rate(d['summary']['left'])} | "
-                     f"{rate(d['summary']['right'])} | {rate(ov)} | "
-                     f"{ov['mean_dist_improvement']:+.4f} |")
+        lines.append(
+            f"| {name} | {rate(d['summary']['left'])} | "
+            f"{rate(d['summary']['right'])} | {rate(ov)} | "
+            f"{ov['mean_dist_improvement']:+.4f} |"
+        )
 
     lines += [
         "",

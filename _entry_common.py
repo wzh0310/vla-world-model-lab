@@ -47,6 +47,7 @@ def _expand_str(text: str) -> str:
     def repl(match):
         key = match.group(1)
         return os.environ.get(key) or PLACEHOLDERS.get(key, match.group(0))
+
     return _ENV_RE.sub(repl, text)
 
 
@@ -149,25 +150,33 @@ def run_spec(spec: dict, dry_run: bool = False) -> int:
     return subprocess.call(cmd, cwd=str(REPO_ROOT), env=env)
 
 
-def parse_common_args(description: str, default_task: str,
-                      default_config: str = "configs/default.yaml") -> argparse.Namespace:
+def parse_common_args(
+    description: str, default_task: str, default_config: str = "configs/default.yaml"
+) -> argparse.Namespace:
     ap = argparse.ArgumentParser(
         description=description,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    ap.add_argument("--config", default=default_config,
-                    help="YAML 配置路径（相对仓库根或绝对路径）")
-    ap.add_argument("--task", default=default_task,
-                    help="要执行的配置段名（默认 %(default)s）")
-    ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
-                    help="覆盖配置字段，可多次，支持点分路径，如 train.args.steps=100")
-    ap.add_argument("--dry-run", action="store_true",
-                    help="只打印底层命令，不执行")
+    ap.add_argument(
+        "--config", default=default_config, help="YAML 配置路径（相对仓库根或绝对路径）"
+    )
+    ap.add_argument(
+        "--task", default=default_task, help="要执行的配置段名（默认 %(default)s）"
+    )
+    ap.add_argument(
+        "--set",
+        action="append",
+        default=[],
+        metavar="KEY=VALUE",
+        help="覆盖配置字段，可多次，支持点分路径，如 train.args.steps=100",
+    )
+    ap.add_argument("--dry-run", action="store_true", help="只打印底层命令，不执行")
     return ap.parse_args()
 
 
-def dispatch(description: str, default_task: str,
-             default_config: str = "configs/default.yaml") -> int:
+def dispatch(
+    description: str, default_task: str, default_config: str = "configs/default.yaml"
+) -> int:
     args = parse_common_args(description, default_task, default_config)
     cfg, cfg_path = load_config(args.config)
     for item in args.set:

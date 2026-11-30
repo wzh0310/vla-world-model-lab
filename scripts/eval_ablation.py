@@ -19,6 +19,7 @@
   python scripts/eval_ablation.py --policy outputs/imagine_policy_v2/imagine_policy.pt \
       --mode generalize --out outputs/gen_imagine/eval.json
 """
+
 import argparse
 import json
 import os
@@ -68,11 +69,18 @@ def load_components(policy_path, device):
     enc = ConvEncoder(latent_dim=latent).to(device)
     rssm = RSSM(stoch_dim=stoch, det_dim=det, action_dim=4, embed_dim=latent).to(device)
     sd = wm["model"]
-    enc.load_state_dict({k[len("encoder."):]: v for k, v in sd.items() if k.startswith("encoder.")})
-    rssm.load_state_dict({k[len("rssm."):]: v for k, v in sd.items() if k.startswith("rssm.")})
+    enc.load_state_dict(
+        {k[len("encoder.") :]: v for k, v in sd.items() if k.startswith("encoder.")}
+    )
+    rssm.load_state_dict(
+        {k[len("rssm.") :]: v for k, v in sd.items() if k.startswith("rssm.")}
+    )
 
-    ac = ActorCritic(feat_dim=p["feat_dim"], act_dim=p["act_dim"],
-                     hidden=tuple(p.get("hidden", [256, 256]))).to(device)
+    ac = ActorCritic(
+        feat_dim=p["feat_dim"],
+        act_dim=p["act_dim"],
+        hidden=tuple(p.get("hidden", [256, 256])),
+    ).to(device)
     ac.actor.load_state_dict(p["actor"])
     ac.critic.load_state_dict(p["critic"])
     scaler = ActionScaler.from_arrays(p["action_low"], p["action_high"], device=device)
@@ -89,7 +97,9 @@ def obs_to_tensor(img, device):
 
 
 @torch.no_grad()
-def run_episode(env, enc, rssm, ac, scaler, device, seed, max_steps, deterministic, scene=None):
+def run_episode(
+    env, enc, rssm, ac, scaler, device, seed, max_steps, deterministic, scene=None
+):
     if scene is not None:
         obs, info = env.reset(options={"scene": scene})
     else:
@@ -118,9 +128,13 @@ def run_episode(env, enc, rssm, ac, scaler, device, seed, max_steps, determinist
     target = np.asarray(env.target_xy, dtype=np.float64)
     dist = float(np.linalg.norm(cube[:2] - target[:2]))
     success = bool(dist < SUCCESS_RADIUS)
-    return {"success": success, "steps": int(steps), "dist": round(dist, 4),
-            "total_reward": round(total_reward, 3),
-            "scene_id": int(scene["scene_id"]) if scene else None}
+    return {
+        "success": success,
+        "steps": int(steps),
+        "dist": round(dist, 4),
+        "total_reward": round(total_reward, 3),
+        "scene_id": int(scene["scene_id"]) if scene else None,
+    }
 
 
 def summarize(results):
@@ -130,10 +144,16 @@ def summarize(results):
     return {
         "n": n,
         "success_rate": round(len(succ) / n, 4) if n else 0.0,
-        "mean_reward": round(float(np.mean([r["total_reward"] for r in results])), 4) if n else None,
+        "mean_reward": (
+            round(float(np.mean([r["total_reward"] for r in results])), 4)
+            if n
+            else None
+        ),
         "mean_final_dist": round(float(np.mean(dists)), 4) if n else None,
         "min_final_dist": round(float(np.min(dists)), 4) if n else None,
-        "mean_steps": round(float(np.mean([r["steps"] for r in results])), 2) if n else None,
+        "mean_steps": (
+            round(float(np.mean([r["steps"] for r in results])), 2) if n else None
+        ),
     }
 
 
@@ -146,47 +166,89 @@ def main():
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
 
     from envs.push_cube_env import PushCubeEnv
+
     enc, rssm, ac, scaler, device = load_components(args.policy, args.device)
-    print(f"[EVALABL] 模型就绪 feat={ac.feat_dim} 设备={device} 模式={args.mode}", flush=True)
+    print(
+        f"[EVALABL] 模型就绪 feat={ac.feat_dim} 设备={device} 模式={args.mode}",
+        flush=True,
+    )
 
     results = []
     if args.mode == "standard":
-        env = PushCubeEnv(obs_mode="image", rgb_preset="demo", randomize_start=True,
-                          max_episode_steps=args.max_steps)
+        env = PushCubeEnv(
+            obs_mode="image",
+            rgb_preset="demo",
+            randomize_start=True,
+            max_episode_steps=args.max_steps,
+        )
         for ep in range(args.episodes):
-            rec = run_episode(env, enc, rssm, ac, scaler, device,
-                              seed=args.seed + ep, max_steps=args.max_steps,
-                              deterministic=args.deterministic)
+            rec = run_episode(
+                env,
+                enc,
+                rssm,
+                ac,
+                scaler,
+                device,
+                seed=args.seed + ep,
+                max_steps=args.max_steps,
+                deterministic=args.deterministic,
+            )
             results.append(rec)
             if (ep + 1) % 10 == 0 or ep == 0:
-                print(f"[EVALABL] ep {ep+1}/{args.episodes} succ={rec['success']} "
-                      f"reward={rec['total_reward']:.3f}", flush=True)
+                print(
+                    f"[EVALABL] ep {ep+1}/{args.episodes} succ={rec['success']} "
+                    f"reward={rec['total_reward']:.3f}",
+                    flush=True,
+                )
         env.close()
     else:
         scenes = json.load(open(SCENES_PATH, encoding="utf-8"))["scenes"]
-        env = PushCubeEnv(obs_mode="image", rgb_preset="demo", scene_override=True,
-                          max_episode_steps=args.max_steps)
+        env = PushCubeEnv(
+            obs_mode="image",
+            rgb_preset="demo",
+            scene_override=True,
+            max_episode_steps=args.max_steps,
+        )
         for sc in scenes:
             torch.manual_seed(SEED_BASE + int(sc["scene_id"]))
             np.random.seed(SEED_BASE + int(sc["scene_id"]))
-            rec = run_episode(env, enc, rssm, ac, scaler, device,
-                              seed=SEED_BASE + int(sc["scene_id"]), max_steps=args.max_steps,
-                              deterministic=args.deterministic, scene=sc)
+            rec = run_episode(
+                env,
+                enc,
+                rssm,
+                ac,
+                scaler,
+                device,
+                seed=SEED_BASE + int(sc["scene_id"]),
+                max_steps=args.max_steps,
+                deterministic=args.deterministic,
+                scene=sc,
+            )
             results.append(rec)
             sid = int(sc["scene_id"])
             if (sid + 1) % 10 == 0 or sid == 0:
-                print(f"[EVALABL] scene {sid+1}/{len(scenes)} succ={rec['success']} "
-                      f"dist={rec['dist']:.4f} reward={rec['total_reward']:.3f}", flush=True)
+                print(
+                    f"[EVALABL] scene {sid+1}/{len(scenes)} succ={rec['success']} "
+                    f"dist={rec['dist']:.4f} reward={rec['total_reward']:.3f}",
+                    flush=True,
+                )
         env.close()
 
     summary = summarize(results)
-    payload = {"mode": args.mode, "policy": args.policy, "summary": summary,
-               "results": results}
+    payload = {
+        "mode": args.mode,
+        "policy": args.policy,
+        "summary": summary,
+        "results": results,
+    }
     with open(args.out, "w", encoding="utf-8") as fp:
         json.dump(payload, fp, ensure_ascii=False, indent=2)
-    print(f"[EVALABL] 汇总 succ={summary['success_rate']:.0%} "
-          f"reward={summary['mean_reward']:.3f} dist={summary['mean_final_dist']:.4f} "
-          f"-> {args.out}", flush=True)
+    print(
+        f"[EVALABL] 汇总 succ={summary['success_rate']:.0%} "
+        f"reward={summary['mean_reward']:.3f} dist={summary['mean_final_dist']:.4f} "
+        f"-> {args.out}",
+        flush=True,
+    )
     print("EVAL_ABLATION_OK", flush=True)
 
 

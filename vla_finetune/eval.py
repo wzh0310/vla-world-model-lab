@@ -24,7 +24,11 @@ _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-from vla_finetune.utils.runtime import PipelineError, emit_error, run_script  # noqa: E402
+from vla_finetune.utils.runtime import (
+    PipelineError,
+    emit_error,
+    run_script,
+)  # noqa: E402
 
 BACKENDS = {
     "closed": "vla/eval/eval.py",
@@ -40,8 +44,7 @@ def parse_args() -> argparse.Namespace:
         description="VLA 批量评估与泛化测试统一入口",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
-    ap.add_argument("--suite", required=True, choices=sorted(BACKENDS),
-                    help="评估套件")
+    ap.add_argument("--suite", required=True, choices=sorted(BACKENDS), help="评估套件")
     ap.add_argument("--dry-run", action="store_true", help="只打印命令不执行")
     # 闭环评估参数
     ap.add_argument("--mode", choices=("finetuned", "zero-shot"), default=None)
@@ -67,17 +70,25 @@ def main() -> int:
     try:
         backend = BACKENDS[args.suite]
         # suite 专属参数白名单：避免把无关参数透传给底层脚本
-        common = {"adapter": args.adapter, "max_steps": args.max_steps,
-                  "out": args.out, "scenes": args.scenes}
+        common = {
+            "adapter": args.adapter,
+            "max_steps": args.max_steps,
+            "out": args.out,
+            "scenes": args.scenes,
+        }
         by_suite = {
             "closed": {
-                "mode": args.mode, "model_dir": args.model_dir,
-                "instructions": args.instructions, "episodes": args.episodes,
-                "scale": args.scale, "seed_base": args.seed_base,
+                "mode": args.mode,
+                "model_dir": args.model_dir,
+                "instructions": args.instructions,
+                "episodes": args.episodes,
+                "scale": args.scale,
+                "seed_base": args.seed_base,
             },
             "generalization": {"train_dataset": args.train_dataset},
             "cross": {
-                "algo": args.algo, "checkpoint": args.checkpoint,
+                "algo": args.algo,
+                "checkpoint": args.checkpoint,
                 "episodes_per_task": args.episodes_per_task,
             },
             "summarize-cross": {},
@@ -89,8 +100,11 @@ def main() -> int:
         if not args.dry_run:
             if args.suite in ("generalization", "cross") and not args.scenes:
                 raise PipelineError(f"--suite {args.suite} 需要 --scenes")
-            if args.suite in ("generalization", "cross", "closed") and not args.out \
-                    and args.suite != "closed":
+            if (
+                args.suite in ("generalization", "cross", "closed")
+                and not args.out
+                and args.suite != "closed"
+            ):
                 raise PipelineError(f"--suite {args.suite} 需要 --out")
             if args.suite == "cross" and not args.algo:
                 raise PipelineError("--suite cross 需要 --algo vla|act")

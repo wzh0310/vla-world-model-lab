@@ -16,6 +16,7 @@
 用法（vla 环境）：
   python scripts/eval_ablation_unified.py --groups-config results/abl_groups.json
 """
+
 import argparse
 import csv
 import json
@@ -37,11 +38,19 @@ KEY_STEPS = (1, 5, 10, 20)
 
 def parse_args():
     ap = argparse.ArgumentParser(description="统一口径消融评估")
-    ap.add_argument("--groups-config", default=os.path.join(ROOT, "results/abl_groups.json"),
-                    help="JSON: {显示名: checkpoint 路径}")
-    ap.add_argument("--data", default=os.path.join(ROOT, "outputs/data/wm_dataset/test.h5"))
+    ap.add_argument(
+        "--groups-config",
+        default=os.path.join(ROOT, "results/abl_groups.json"),
+        help="JSON: {显示名: checkpoint 路径}",
+    )
+    ap.add_argument(
+        "--data", default=os.path.join(ROOT, "outputs/data/wm_dataset/test.h5")
+    )
     ap.add_argument("--out-dir", default=os.path.join(ROOT, "results"))
-    ap.add_argument("--trajs", default="traj_0000,traj_0003,traj_0006,traj_0009,traj_0012,traj_0015,traj_0018")
+    ap.add_argument(
+        "--trajs",
+        default="traj_0000,traj_0003,traj_0006,traj_0009,traj_0012,traj_0015,traj_0018",
+    )
     ap.add_argument("--start", type=int, default=2)
     ap.add_argument("--warmup", type=int, default=3)
     ap.add_argument("--steps", type=int, default=20)
@@ -51,15 +60,21 @@ def parse_args():
 
 def load_traj(hdf5_path, key, image_size, device):
     with h5py.File(hdf5_path, "r") as f:
-        low = torch.as_tensor(np.asarray(f.attrs["action_low"], np.float32), device=device)
-        high = torch.as_tensor(np.asarray(f.attrs["action_high"], np.float32), device=device)
+        low = torch.as_tensor(
+            np.asarray(f.attrs["action_low"], np.float32), device=device
+        )
+        high = torch.as_tensor(
+            np.asarray(f.attrs["action_high"], np.float32), device=device
+        )
         span = torch.where(high == low, torch.ones_like(high), high - low)
         images = f[key]["images"][:]
         actions = f[key]["actions"][:]
         rewards = f[key]["rewards"][:]
     raw = torch.from_numpy(images).permute(0, 3, 1, 2).float().to(device)
-    small = F.interpolate(raw, size=(image_size, image_size), mode="bilinear", align_corners=False)
-    imgs = (small / 127.5 - 1.0)
+    small = F.interpolate(
+        raw, size=(image_size, image_size), mode="bilinear", align_corners=False
+    )
+    imgs = small / 127.5 - 1.0
     a = torch.as_tensor(actions, dtype=torch.float32, device=device)
     acts = ((a - low) / span * 2 - 1).clamp(-1, 1)
     r = torch.as_tensor(rewards, dtype=torch.float32, device=device)
@@ -82,10 +97,12 @@ import math
 
 def evaluate_one(wm, args, trajs):
     S = wm.image_size
-    acc = {"psnr": [[] for _ in range(args.steps)],
-           "ssim": [[] for _ in range(args.steps)],
-           "rew_norm": [[] for _ in range(args.steps)],
-           "rew_raw": [[] for _ in range(args.steps)]}
+    acc = {
+        "psnr": [[] for _ in range(args.steps)],
+        "ssim": [[] for _ in range(args.steps)],
+        "rew_norm": [[] for _ in range(args.steps)],
+        "rew_raw": [[] for _ in range(args.steps)],
+    }
     n = 0
     with torch.no_grad(), h5py.File(args.data, "r") as f:
         avail = set(f.keys())
@@ -96,8 +113,14 @@ def evaluate_one(wm, args, trajs):
             st = args.start
             if st + args.warmup + args.steps > imgs.shape[0]:
                 continue
-            out = wm.rollout_from_trajectory(imgs, acts, warmup_steps=args.warmup,
-                                             horizon=args.steps, start=st, sample=False)
+            out = wm.rollout_from_trajectory(
+                imgs,
+                acts,
+                warmup_steps=args.warmup,
+                horizon=args.steps,
+                start=st,
+                sample=False,
+            )
             preds = out["images"]
             pred_r = out["rewards"]
             # 真实帧对齐：从 warmup 之后开始
@@ -111,7 +134,9 @@ def evaluate_one(wm, args, trajs):
                     j = real_start + k
                     j = min(j, len(rews) - 1)
                     acc["rew_norm"][k].append(pred_r[k].float().item() - rews[j].item())
-                    acc["rew_raw"][k].append(pred_r[k].float().item() * 10.0 - raws[j].item())
+                    acc["rew_raw"][k].append(
+                        pred_r[k].float().item() * 10.0 - raws[j].item()
+                    )
             n += 1
     mean = {k: [float(np.mean(x)) if x else 0.0 for x in v] for k, v in acc.items()}
     return n, mean
@@ -140,8 +165,11 @@ def main():
                     "reward_mae_raw": round(abs(mean["rew_raw"][k - 1]), 4),
                 }
         results[name] = {
-            "ckpt": ckpt, "dynamics": wm.dynamics, "stoch": wm.stoch_dim,
-            "n_traj": n, "steps": args.steps,
+            "ckpt": ckpt,
+            "dynamics": wm.dynamics,
+            "stoch": wm.stoch_dim,
+            "n_traj": n,
+            "steps": args.steps,
             "psnr_by_step": [round(x, 3) for x in mean["psnr"]],
             "ssim_by_step": [round(x, 4) for x in mean["ssim"]],
             "reward_mae_norm_by_step": [round(abs(x), 4) for x in mean["rew_norm"]],
@@ -151,32 +179,83 @@ def main():
             "psnr_drop_1to20": round(mean["psnr"][0] - mean["psnr"][-1], 3),
             "key_steps": key_steps,
         }
-        print(f"[EVAL] {name}: dyn={wm.dynamics} stoch={wm.stoch_dim} n={n} "
-              f"PSNR@20={results[name]['psnr_step20']:.2f} SSIM@20={mean['ssim'][-1]:.4f}", flush=True)
+        print(
+            f"[EVAL] {name}: dyn={wm.dynamics} stoch={wm.stoch_dim} n={n} "
+            f"PSNR@20={results[name]['psnr_step20']:.2f} SSIM@20={mean['ssim'][-1]:.4f}",
+            flush=True,
+        )
 
-    with open(os.path.join(args.out_dir, "abl_unified_metrics.json"), "w", encoding="utf-8") as f:
+    with open(
+        os.path.join(args.out_dir, "abl_unified_metrics.json"), "w", encoding="utf-8"
+    ) as f:
         json.dump(results, f, ensure_ascii=False, indent=2)
 
-    header = ["模型", "动力学", "stoch", "PSNR@1", "PSNR@5", "PSNR@10", "PSNR@20",
-              "SSIM@5", "SSIM@10", "SSIM@20", "奖励MAE@20(raw)", "PSNR衰减(1->20)"]
+    header = [
+        "模型",
+        "动力学",
+        "stoch",
+        "PSNR@1",
+        "PSNR@5",
+        "PSNR@10",
+        "PSNR@20",
+        "SSIM@5",
+        "SSIM@10",
+        "SSIM@20",
+        "奖励MAE@20(raw)",
+        "PSNR衰减(1->20)",
+    ]
     rows = []
     for name, r in results.items():
         ks = r["key_steps"]
-        rows.append([name, r["dynamics"], r["stoch"],
-                     ks.get("step1", {}).get("psnr_db"), ks.get("step5", {}).get("psnr_db"),
-                     ks.get("step10", {}).get("psnr_db"), ks.get("step20", {}).get("psnr_db"),
-                     ks.get("step5", {}).get("ssim"), ks.get("step10", {}).get("ssim"),
-                     ks.get("step20", {}).get("ssim"), ks.get("step20", {}).get("reward_mae_raw"),
-                     r["psnr_drop_1to20"]])
-    with open(os.path.join(args.out_dir, "abl_unified_metrics.csv"), "w", newline="", encoding="utf-8-sig") as f:
-        w = csv.writer(f); w.writerow(header)
+        rows.append(
+            [
+                name,
+                r["dynamics"],
+                r["stoch"],
+                ks.get("step1", {}).get("psnr_db"),
+                ks.get("step5", {}).get("psnr_db"),
+                ks.get("step10", {}).get("psnr_db"),
+                ks.get("step20", {}).get("psnr_db"),
+                ks.get("step5", {}).get("ssim"),
+                ks.get("step10", {}).get("ssim"),
+                ks.get("step20", {}).get("ssim"),
+                ks.get("step20", {}).get("reward_mae_raw"),
+                r["psnr_drop_1to20"],
+            ]
+        )
+    with open(
+        os.path.join(args.out_dir, "abl_unified_metrics.csv"),
+        "w",
+        newline="",
+        encoding="utf-8-sig",
+    ) as f:
+        w = csv.writer(f)
+        w.writerow(header)
         for row in rows:
-            w.writerow(["" if v is None else round(v, 4) if isinstance(v, float) else v for v in row])
-    with open(os.path.join(args.out_dir, "abl_unified_metrics.md"), "w", encoding="utf-8") as f:
+            w.writerow(
+                [
+                    "" if v is None else round(v, 4) if isinstance(v, float) else v
+                    for v in row
+                ]
+            )
+    with open(
+        os.path.join(args.out_dir, "abl_unified_metrics.md"), "w", encoding="utf-8"
+    ) as f:
         f.write("| " + " | ".join(map(str, header)) + " |\n")
         f.write("|" + "|".join(["---"] * len(header)) + "|\n")
         for row in rows:
-            f.write("| " + " | ".join("-" if v is None else (f"{v:.4f}" if isinstance(v, float) else str(v)) for v in row) + " |\n")
+            f.write(
+                "| "
+                + " | ".join(
+                    (
+                        "-"
+                        if v is None
+                        else (f"{v:.4f}" if isinstance(v, float) else str(v))
+                    )
+                    for v in row
+                )
+                + " |\n"
+            )
     print(f"[EVAL] 汇总已写入 {args.out_dir}/abl_unified_metrics.*", flush=True)
 
 

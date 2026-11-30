@@ -14,6 +14,7 @@
   python trainer/verify_lang_cond.py \
       --resume outputs/sfe_wm_10/checkpoints/wm_best.pt
 """
+
 import argparse
 import json
 import os
@@ -57,7 +58,7 @@ def build_from_ckpt(ckpt_path, device, lang_dim=0):
         for k, v in sd.items():
             if not k.startswith(prefix):
                 continue
-            sub = k[len(prefix):]
+            sub = k[len(prefix) :]
             # 跳过因语言条件增维而形状不匹配的层（保留随机初始化）
             if sub in model_sd and tuple(v.shape) != tuple(model_sd[sub].shape):
                 skipped.append(sub)
@@ -67,15 +68,30 @@ def build_from_ckpt(ckpt_path, device, lang_dim=0):
             return None, 0, skipped
         missing, unexpected = module.load_state_dict(keys, strict=False)
         return module, len(missing), skipped
+
     enc, _, _ = strip("encoder.", enc)
     dec, _, _ = strip("decoder.", dec)
     rssm, rssm_missing, rssm_skipped = strip("rssm.", rssm)
     rew, _, _ = strip("reward_head.", rew) if rew is not None else (None, 0, [])
     val, _, _ = strip("value_head.", val) if val is not None else (None, 0, [])
-    print(f"[V] 主干迁移完成: stoch={stoch} det={det} feat={feat} dyn={dyn} "
-          f"| rssm 缺失键={rssm_missing} 语言增维跳过={rssm_skipped}", flush=True)
-    return dict(enc=enc, dec=dec, rssm=rssm, rew=rew, val=val, proj=proj,
-                feat=feat, img=img, stoch=stoch, det=det, args=a)
+    print(
+        f"[V] 主干迁移完成: stoch={stoch} det={det} feat={feat} dyn={dyn} "
+        f"| rssm 缺失键={rssm_missing} 语言增维跳过={rssm_skipped}",
+        flush=True,
+    )
+    return dict(
+        enc=enc,
+        dec=dec,
+        rssm=rssm,
+        rew=rew,
+        val=val,
+        proj=proj,
+        feat=feat,
+        img=img,
+        stoch=stoch,
+        det=det,
+        args=a,
+    )
 
 
 def forward_batch(m, B, T, device, lang=None, sample=False):
@@ -96,10 +112,18 @@ def forward_batch(m, B, T, device, lang=None, sample=False):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--resume", default=os.path.join(ROOT, "outputs/sfe_wm_10/checkpoints/wm_best.pt"))
-    ap.add_argument("--lang-emb", default=os.path.join(ROOT, "outputs/data/lang_embeddings.npz"))
+    ap.add_argument(
+        "--resume",
+        default=os.path.join(ROOT, "outputs/sfe_wm_10/checkpoints/wm_best.pt"),
+    )
+    ap.add_argument(
+        "--lang-emb", default=os.path.join(ROOT, "outputs/data/lang_embeddings.npz")
+    )
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
-    ap.add_argument("--out", default=os.path.join(ROOT, "results/lang_conditioning/verify_result.json"))
+    ap.add_argument(
+        "--out",
+        default=os.path.join(ROOT, "results/lang_conditioning/verify_result.json"),
+    )
     args = ap.parse_args()
     torch.manual_seed(42)
     B, T = 4, 6
@@ -111,29 +135,46 @@ def main():
     preds_off, feats_off = forward_batch(m_off, B, T, args.device)
     assert preds_off.shape == (T, B, 3, m_off["img"], m_off["img"]), preds_off.shape
     assert feats_off.shape == (T, B, m_off["feat"]), feats_off.shape
-    result["off"] = {"pred_shape": list(preds_off.shape),
-                     "feat_shape": list(feats_off.shape),
-                     "pred_mean": float(preds_off.mean())}
-    print(f"[V1] 关闭语言: pred={tuple(preds_off.shape)} feat={tuple(feats_off.shape)} OK", flush=True)
+    result["off"] = {
+        "pred_shape": list(preds_off.shape),
+        "feat_shape": list(feats_off.shape),
+        "pred_mean": float(preds_off.mean()),
+    }
+    print(
+        f"[V1] 关闭语言: pred={tuple(preds_off.shape)} feat={tuple(feats_off.shape)} OK",
+        flush=True,
+    )
 
     # 2) 开启语言条件：语言分支初始化 + 前向
     lang_dim = 32
     m_on = build_from_ckpt(args.resume, args.device, lang_dim=lang_dim)
     z = np.load(args.lang_emb)
     emb_np = z["embeddings"]
-    groups = z["group_names"] if "group_names" in z else np.array(["g0", "g1", "g2", "g3"])
-    raw0 = torch.as_tensor(emb_np[0], dtype=torch.float32, device=args.device).unsqueeze(0).expand(B, -1)
-    raw1 = torch.as_tensor(emb_np[1], dtype=torch.float32, device=args.device).unsqueeze(0).expand(B, -1)
+    groups = (
+        z["group_names"] if "group_names" in z else np.array(["g0", "g1", "g2", "g3"])
+    )
+    raw0 = (
+        torch.as_tensor(emb_np[0], dtype=torch.float32, device=args.device)
+        .unsqueeze(0)
+        .expand(B, -1)
+    )
+    raw1 = (
+        torch.as_tensor(emb_np[1], dtype=torch.float32, device=args.device)
+        .unsqueeze(0)
+        .expand(B, -1)
+    )
     lang0 = m_on["proj"](raw0)
     lang1 = m_on["proj"](raw1)
     assert lang0.shape == (B, lang_dim)
     preds0, feats0 = forward_batch(m_on, B, T, args.device, lang=lang0, sample=False)
     preds1, feats1 = forward_batch(m_on, B, T, args.device, lang=lang1, sample=False)
     assert preds0.shape == preds_off.shape
-    result["on"] = {"lang_dim": lang_dim,
-                    "proj_params": m_on["proj"].count_parameters(),
-                    "pred_shape": list(preds0.shape),
-                    "lang_src": [str(groups[0]), str(groups[1])]}
+    result["on"] = {
+        "lang_dim": lang_dim,
+        "proj_params": m_on["proj"].count_parameters(),
+        "pred_shape": list(preds0.shape),
+        "lang_src": [str(groups[0]), str(groups[1])],
+    }
 
     # 3) 两组指令的开环预测差异（固定随机种子下比较）
     torch.manual_seed(42)
@@ -149,9 +190,14 @@ def main():
         "lang_cosine": cos_lang,
         "distinguishable": bool(img_diff > 1e-6),
     }
-    print(f"[V2] 开启语言: lang_dim={lang_dim} pred={tuple(preds0.shape)} OK", flush=True)
-    print(f"[V3] 双指令差异: 预测帧平均绝对差={img_diff:.6f} 隐特征差={feat_diff:.6f} "
-          f"语言余弦={cos_lang:.4f} 可区分={img_diff > 1e-6}", flush=True)
+    print(
+        f"[V2] 开启语言: lang_dim={lang_dim} pred={tuple(preds0.shape)} OK", flush=True
+    )
+    print(
+        f"[V3] 双指令差异: 预测帧平均绝对差={img_diff:.6f} 隐特征差={feat_diff:.6f} "
+        f"语言余弦={cos_lang:.4f} 可区分={img_diff > 1e-6}",
+        flush=True,
+    )
 
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as f:

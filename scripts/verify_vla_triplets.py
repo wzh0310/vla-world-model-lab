@@ -13,6 +13,7 @@
 用法：
   python scripts/verify_vla_triplets.py --root /data/wzh/robot/datasets/vla_pushcube_25/triplets
 """
+
 from __future__ import annotations
 
 import argparse
@@ -29,7 +30,8 @@ REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
 def load_templates():
     spec = importlib.util.spec_from_file_location(
-        "_itpl_vt", os.path.join(REPO, "vla", "data", "instruction_templates.py"))
+        "_itpl_vt", os.path.join(REPO, "vla", "data", "instruction_templates.py")
+    )
     m = importlib.util.module_from_spec(spec)
     sys.modules["_itpl_vt"] = m
     spec.loader.exec_module(m)
@@ -39,10 +41,23 @@ def load_templates():
 def check(root):
     itpl = load_templates()
     d = np.load(os.path.join(root, "triplets.npz"), allow_pickle=True)
-    needed = ["images", "actions", "states", "timestamps", "episode_lengths",
-              "episode_ids", "episode_instructions", "episode_template_ids",
-              "episode_categories", "episode_task_indices", "frame_episode_ids",
-              "frame_instructions", "frame_task_indices", "fps", "total_frames"]
+    needed = [
+        "images",
+        "actions",
+        "states",
+        "timestamps",
+        "episode_lengths",
+        "episode_ids",
+        "episode_instructions",
+        "episode_template_ids",
+        "episode_categories",
+        "episode_task_indices",
+        "frame_episode_ids",
+        "frame_instructions",
+        "frame_task_indices",
+        "fps",
+        "total_frames",
+    ]
     missing = [k for k in needed if k not in d.files]
     assert not missing, f"missing fields: {missing}"
 
@@ -61,10 +76,14 @@ def check(root):
     # 一一对应：指令在模板库内、类别匹配、模板与指令严格对应
     for ep in range(n_ep):
         assert tids[ep] in itpl.TEMPLATES, f"bad template id ep{ep}"
-        assert itpl.get_instruction(tids[ep]) == instr[ep], f"instruction mismatch ep{ep}"
+        assert (
+            itpl.get_instruction(tids[ep]) == instr[ep]
+        ), f"instruction mismatch ep{ep}"
         assert itpl.get_category(tids[ep]) == cats[ep], f"category mismatch ep{ep}"
-    print(f"[vtrip] one-to-one OK: {len(set(tids))} unique templates, "
-          f"{len(set(cats))} categories")
+    print(
+        f"[vtrip] one-to-one OK: {len(set(tids))} unique templates, "
+        f"{len(set(cats))} categories"
+    )
 
     # 回合级共享：同一 episode 内帧级指令完全相同
     frame_ep = d["frame_episode_ids"]
@@ -79,7 +98,9 @@ def check(root):
         assert all(x == instr[ep] for x in seg), f"instruction not shared in ep{ep}"
         assert np.all(frame_ep[s:e] == ep), f"frame_episode mismatch ep{ep}"
         assert np.all(frame_task[s:e] == task_idx[ep]), f"frame_task mismatch ep{ep}"
-    print("[vtrip] episode-level sharing OK (all frames within a demo share one instruction)")
+    print(
+        "[vtrip] episode-level sharing OK (all frames within a demo share one instruction)"
+    )
 
     # 每条独立文件与全局切片一致
     ep_dir = os.path.join(root, "episodes")
@@ -88,7 +109,9 @@ def check(root):
         assert os.path.exists(fp), f"missing {fp}"
         one = np.load(fp, allow_pickle=True)
         s, e = int(starts[ep]), int(starts[ep + 1])
-        assert str(one["instruction"]) == instr[ep], f"ep file instruction mismatch {ep}"
+        assert (
+            str(one["instruction"]) == instr[ep]
+        ), f"ep file instruction mismatch {ep}"
         assert one["images"].shape[0] == lens[ep], f"ep file length mismatch {ep}"
         assert np.array_equal(one["images"], imgs[s:e]), f"ep file image mismatch {ep}"
         assert np.allclose(one["actions"], acts[s:e]), f"ep file action mismatch {ep}"
@@ -127,10 +150,15 @@ def check(root):
     print(f"[vtrip] tasks.jsonl OK ({len(tasks)} task indices)")
 
     summary = {
-        "status": "PASS", "episodes": n_ep, "total_frames": n_fr,
-        "templates": len(set(tids)), "categories": sorted(set(cats)),
-        "action_dim": int(acts.shape[1]), "assign_mode": j.get("assign_mode"),
-        "one_to_one": True, "episode_level_instruction": True,
+        "status": "PASS",
+        "episodes": n_ep,
+        "total_frames": n_fr,
+        "templates": len(set(tids)),
+        "categories": sorted(set(cats)),
+        "action_dim": int(acts.shape[1]),
+        "assign_mode": j.get("assign_mode"),
+        "one_to_one": True,
+        "episode_level_instruction": True,
     }
     with open(os.path.join(root, "verify_result.json"), "w", encoding="utf-8") as f:
         json.dump(summary, f, ensure_ascii=False, indent=2)
@@ -140,7 +168,9 @@ def check(root):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--root", default="/data/wzh/robot/datasets/vla_pushcube_25/triplets")
+    p.add_argument(
+        "--root", default="/data/wzh/robot/datasets/vla_pushcube_25/triplets"
+    )
     args = p.parse_args()
     check(args.root)
 

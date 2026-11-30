@@ -15,6 +15,7 @@
   python trainer/eval_multistep.py --ckpt outputs/wm_heads/checkpoints/wm_step004000.pt
   python trainer/eval_multistep.py --ckpt ... --vis-traj traj_0002 --out-dir outputs/wm_tune3
 """
+
 import argparse
 import glob
 import json
@@ -40,12 +41,21 @@ from make_prediction_gif import load_one_trajectory, to_pil
 def parse_args():
     ap = argparse.ArgumentParser(description="多轨迹多步开环预测基准评估")
     ap.add_argument("--ckpt", default=None)
-    ap.add_argument("--data", default=os.path.join(ROOT, "outputs/data/trajectories.h5"))
-    ap.add_argument("--ae-ckpt", default=os.path.join(ROOT, "outputs/checkpoints/ae_best.pt"))
+    ap.add_argument(
+        "--data", default=os.path.join(ROOT, "outputs/data/trajectories.h5")
+    )
+    ap.add_argument(
+        "--ae-ckpt", default=os.path.join(ROOT, "outputs/checkpoints/ae_best.pt")
+    )
     ap.add_argument("--out-dir", default=os.path.join(ROOT, "outputs/multistep_bench"))
-    ap.add_argument("--trajs", default="traj_0002,traj_0007,traj_0011,traj_0015,traj_0020",
-                    help="评估用专家轨迹（逗号分隔）")
-    ap.add_argument("--starts", default="2,10,18", help="每条轨迹的起点集合（逗号分隔）")
+    ap.add_argument(
+        "--trajs",
+        default="traj_0002,traj_0007,traj_0011,traj_0015,traj_0020",
+        help="评估用专家轨迹（逗号分隔）",
+    )
+    ap.add_argument(
+        "--starts", default="2,10,18", help="每条轨迹的起点集合（逗号分隔）"
+    )
     ap.add_argument("--steps", type=int, default=10)
     ap.add_argument("--vis-traj", default="traj_0002", help="生成对比可视化用轨迹")
     ap.add_argument("--vis-start", type=int, default=2)
@@ -71,18 +81,25 @@ def main():
     np.random.seed(args.seed)
     ckpt_path = args.ckpt
     if ckpt_path is None:
-        cands = sorted(glob.glob(os.path.join(ROOT, "outputs/wm_heads/checkpoints/wm_step*.pt")))
+        cands = sorted(
+            glob.glob(os.path.join(ROOT, "outputs/wm_heads/checkpoints/wm_step*.pt"))
+        )
         ckpt_path = cands[-1]
     ckpt = torch.load(ckpt_path, map_location=args.device, weights_only=False)
-    M = build_models(args, ckpt)           # 复用：enc/dec/rssm/head（含 value_head 键安全跳过）
+    M = build_models(args, ckpt)  # 复用：enc/dec/rssm/head（含 value_head 键安全跳过）
     enc, dec, rssm = M["enc"], M["dec"], M["rssm"]
-    print(f"[BENCH] ckpt={ckpt_path} step={ckpt.get('step')} "
-          f"stoch={M['stoch']} det={M['det']}", flush=True)
+    print(
+        f"[BENCH] ckpt={ckpt_path} step={ckpt.get('step')} "
+        f"stoch={M['stoch']} det={M['det']}",
+        flush=True,
+    )
 
     trajs = [t.strip() for t in args.trajs.split(",") if t.strip()]
     starts = [int(s) for s in args.starts.split(",") if s.strip()]
     steps = args.steps
-    per_step_psnr, per_step_ssim = [[] for _ in range(steps)], [[] for _ in range(steps)]
+    per_step_psnr, per_step_ssim = [[] for _ in range(steps)], [
+        [] for _ in range(steps)
+    ]
 
     with torch.no_grad(), h5py.File(args.data, "r") as f:
         avail = set(f.keys())
@@ -93,11 +110,12 @@ def main():
                 if st + steps >= imgs.shape[0]:
                     continue
                 e0 = enc(imgs[st].float().unsqueeze(0))[0]
-                init = rssm.observe(rssm.initial_state(1, device=args.device),
-                                    acts[st].unsqueeze(0), e0)[0]
-                act_seq = acts[st + 1:st + 1 + steps].unsqueeze(0)
+                init = rssm.observe(
+                    rssm.initial_state(1, device=args.device), acts[st].unsqueeze(0), e0
+                )[0]
+                act_seq = acts[st + 1 : st + 1 + steps].unsqueeze(0)
                 states, _ = rssm.imagine_rollout(init, act_seq)
-                preds = rssm.decode_rollout(states, dec)[:, 0]      # (steps,3,64,64)
+                preds = rssm.decode_rollout(states, dec)[:, 0]  # (steps,3,64,64)
                 for k in range(steps):
                     real = imgs[st + 1 + k].float()
                     per_step_psnr[k].append(psnr_of(preds[k], real))
@@ -108,8 +126,13 @@ def main():
     ssim_mean = [float(np.mean(x)) for x in per_step_ssim]
     psnr_std = [float(np.std(x)) for x in per_step_psnr]
     summary = {
-        "ckpt": ckpt_path, "stoch": M["stoch"], "det": M["det"],
-        "n_eval_rollouts": n_eval, "steps": steps, "trajs": trajs, "starts": starts,
+        "ckpt": ckpt_path,
+        "stoch": M["stoch"],
+        "det": M["det"],
+        "n_eval_rollouts": n_eval,
+        "steps": steps,
+        "trajs": trajs,
+        "starts": starts,
         "psnr_mean_by_step": [round(x, 3) for x in psnr_mean],
         "psnr_std_by_step": [round(x, 3) for x in psnr_std],
         "ssim_mean_by_step": [round(x, 4) for x in ssim_mean],
@@ -121,14 +144,20 @@ def main():
     }
     os.makedirs(args.out_dir, exist_ok=True)
     os.makedirs(os.path.join(args.out_dir, "metrics"), exist_ok=True)
-    with open(os.path.join(args.out_dir, "metrics", "multistep_eval.json"), "w",
-              encoding="utf-8") as fp:
+    with open(
+        os.path.join(args.out_dir, "metrics", "multistep_eval.json"),
+        "w",
+        encoding="utf-8",
+    ) as fp:
         json.dump(summary, fp, ensure_ascii=False, indent=2)
     print(f"[BENCH] 评估 {n_eval} 条开环轨迹 × {steps} 步", flush=True)
     print(f"[BENCH] PSNR by step: {[round(x,1) for x in psnr_mean]}", flush=True)
-    print(f"[BENCH] 整体={summary['psnr_overall']}dB 前3={summary['psnr_first3']} "
-          f"后3={summary['psnr_last3']} 下降={summary['psnr_drop']} "
-          f"后3SSIM={summary['ssim_last3']}", flush=True)
+    print(
+        f"[BENCH] 整体={summary['psnr_overall']}dB 前3={summary['psnr_first3']} "
+        f"后3={summary['psnr_last3']} 下降={summary['psnr_drop']} "
+        f"后3SSIM={summary['ssim_last3']}",
+        flush=True,
+    )
 
     # 可选可视化：单条轨迹 10 步真实 vs 开环
     if args.vis_traj in avail:
@@ -136,15 +165,23 @@ def main():
             imgs, acts = load_one_trajectory(args.data, args.vis_traj, 64, args.device)
             st = args.vis_start
             e0 = enc(imgs[st].float().unsqueeze(0))[0]
-            init = rssm.observe(rssm.initial_state(1, device=args.device),
-                                acts[st].unsqueeze(0), e0)[0]
-            states, _ = rssm.imagine_rollout(init, acts[st + 1:st + 1 + steps].unsqueeze(0))
+            init = rssm.observe(
+                rssm.initial_state(1, device=args.device), acts[st].unsqueeze(0), e0
+            )[0]
+            states, _ = rssm.imagine_rollout(
+                init, acts[st + 1 : st + 1 + steps].unsqueeze(0)
+            )
             preds = rssm.decode_rollout(states, dec)[:, 0]
-            reals = imgs[st + 1:st + 1 + steps].float()
+            reals = imgs[st + 1 : st + 1 + steps].float()
         vis_dir = os.path.join(args.out_dir, "vis")
         os.makedirs(vis_dir, exist_ok=True)
-        grid = make_grid(torch.cat([reals, preds], dim=0), nrow=steps,
-                         normalize=True, value_range=(-1, 1), pad_value=0.4)
+        grid = make_grid(
+            torch.cat([reals, preds], dim=0),
+            nrow=steps,
+            normalize=True,
+            value_range=(-1, 1),
+            pad_value=0.4,
+        )
         save_image(grid, os.path.join(vis_dir, "multistep_compare.png"))
         panel, bar = 192, 34
         gif_frames = []
@@ -152,14 +189,22 @@ def main():
             canvas = Image.new("RGB", (panel * 2 + 12, panel + bar), (32, 32, 38))
             draw = ImageDraw.Draw(canvas)
             draw.text((8, 10), f"t={k + 1:02d} REAL", fill=(235, 235, 235))
-            draw.text((panel + 20, 10), f"OPEN-LOOP k={k + 1} PSNR={psnr_mean[k]:.1f}dB",
-                      fill=(255, 214, 102))
+            draw.text(
+                (panel + 20, 10),
+                f"OPEN-LOOP k={k + 1} PSNR={psnr_mean[k]:.1f}dB",
+                fill=(255, 214, 102),
+            )
             canvas.paste(to_pil(reals[k], panel), (0, bar))
             canvas.paste(to_pil(preds[k], panel), (panel + 12, bar))
             gif_frames.append(canvas)
-        gif_frames[0].save(os.path.join(vis_dir, "multistep_compare.gif"),
-                           save_all=True, append_images=gif_frames[1:],
-                           duration=700, loop=0, disposal=2)
+        gif_frames[0].save(
+            os.path.join(vis_dir, "multistep_compare.gif"),
+            save_all=True,
+            append_images=gif_frames[1:],
+            duration=700,
+            loop=0,
+            disposal=2,
+        )
         print(f"[BENCH] 可视化: {vis_dir}/multistep_compare.{{png,gif}}", flush=True)
     print("[BENCH] OK", flush=True)
 

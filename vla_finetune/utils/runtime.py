@@ -121,7 +121,8 @@ def run_script(
         raise PipelineError(f"底层脚本不存在: {script_path}")
     if python is None and not Path(VLA_PYTHON).exists():
         raise PipelineError(
-            f"vla 环境解释器不存在: {VLA_PYTHON}（可用 VLA_PYTHON 环境变量覆盖）")
+            f"vla 环境解释器不存在: {VLA_PYTHON}（可用 VLA_PYTHON 环境变量覆盖）"
+        )
 
     env = os.environ.copy()
     if env_extra:
@@ -133,7 +134,8 @@ def run_script(
         raise PipelineError(f"子进程启动失败: {exc}") from exc
     if proc.returncode != 0:
         raise PipelineError(
-            f"底层脚本执行失败（退出码 {proc.returncode}）: {script_rel}")
+            f"底层脚本执行失败（退出码 {proc.returncode}）: {script_rel}"
+        )
     return proc.returncode
 
 

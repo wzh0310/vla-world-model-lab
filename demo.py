@@ -6,6 +6,7 @@
     python demo.py --dry-run
     python demo.py --set demo.args.out-dir=results/demo_custom
 """
+
 import sys
 
 from _entry_common import dispatch

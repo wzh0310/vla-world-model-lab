@@ -22,6 +22,7 @@
       --extra outputs/data/trajectories.h5 \
       --out-dir outputs/data/wm_dataset
 """
+
 import argparse
 import os
 
@@ -58,8 +59,12 @@ def write_split(path, episodes, attrs, name):
         f.attrs["total_frames"] = int(sum(len(e["images"]) for e in episodes))
         f.attrs["fps"] = 50
         f.attrs["image_shape"] = np.asarray([224, 224, 3])
-        f.attrs["action_low"] = np.asarray(attrs.get("action_low", [-0.02, -0.02, -0.02, 0.0]), np.float32)
-        f.attrs["action_high"] = np.asarray(attrs.get("action_high", [0.02, 0.02, 0.02, 1.0]), np.float32)
+        f.attrs["action_low"] = np.asarray(
+            attrs.get("action_low", [-0.02, -0.02, -0.02, 0.0]), np.float32
+        )
+        f.attrs["action_high"] = np.asarray(
+            attrs.get("action_high", [0.02, 0.02, 0.02, 1.0]), np.float32
+        )
         sources = {}
         for i, ep in enumerate(episodes):
             g = f.create_group(f"traj_{i:04d}")
@@ -69,42 +74,61 @@ def write_split(path, episodes, attrs, name):
             nxt = np.empty_like(ep["images"])
             nxt[:-1] = ep["images"][1:]
             nxt[-1] = ep["images"][-1]
-            g.create_dataset("observations", data=ep["images"], dtype="u1", compression="lzf")
+            g.create_dataset(
+                "observations", data=ep["images"], dtype="u1", compression="lzf"
+            )
             g.create_dataset("images", data=ep["images"], dtype="u1", compression="lzf")
-            g.create_dataset("next_observations", data=nxt, dtype="u1", compression="lzf")
+            g.create_dataset(
+                "next_observations", data=nxt, dtype="u1", compression="lzf"
+            )
             g.create_dataset("actions", data=ep["actions"], dtype="f4")
             g.create_dataset("rewards", data=ep["rewards"], dtype="f4")
             g.create_dataset("dones", data=ep["dones"], dtype=bool)
             g.create_dataset("states", data=ep["states"], dtype="f4")
             sources[ep["source"]] = sources.get(ep["source"], 0) + 1
         f.attrs["sources"] = ",".join(f"{k}:{v}" for k, v in sorted(sources.items()))
-    print(f"[FMT] {name}: {len(episodes)} 条轨迹, "
-          f"{sum(len(e['images']) for e in episodes)} 帧 -> {path} "
-          f"({os.path.getsize(path)/1e6:.1f} MB) sources={sources}", flush=True)
+    print(
+        f"[FMT] {name}: {len(episodes)} 条轨迹, "
+        f"{sum(len(e['images']) for e in episodes)} 帧 -> {path} "
+        f"({os.path.getsize(path)/1e6:.1f} MB) sources={sources}",
+        flush=True,
+    )
 
 
 def main():
     ap = argparse.ArgumentParser(description="世界模型数据集标准化与 9:1 划分")
-    ap.add_argument("--raw", default="/data/wzh/robot/vla-world-model-lab/"
-                                     "outputs/data/mixed_raw.h5")
-    ap.add_argument("--extra", default="/data/wzh/robot/vla-world-model-lab/"
-                                       "outputs/data/trajectories.h5",
-                    help="可选：合并既有专家/随机轨迹以扩充数据；传 none 跳过")
-    ap.add_argument("--out-dir", default="/data/wzh/robot/vla-world-model-lab/"
-                                         "outputs/data/wm_dataset")
+    ap.add_argument(
+        "--raw",
+        default="/data/wzh/robot/vla-world-model-lab/" "outputs/data/mixed_raw.h5",
+    )
+    ap.add_argument(
+        "--extra",
+        default="/data/wzh/robot/vla-world-model-lab/" "outputs/data/trajectories.h5",
+        help="可选：合并既有专家/随机轨迹以扩充数据；传 none 跳过",
+    )
+    ap.add_argument(
+        "--out-dir",
+        default="/data/wzh/robot/vla-world-model-lab/" "outputs/data/wm_dataset",
+    )
     ap.add_argument("--test-ratio", type=float, default=0.1)
     ap.add_argument("--seed", type=int, default=7)
     args = ap.parse_args()
 
     os.makedirs(args.out_dir, exist_ok=True)
     all_eps, attrs = read_episodes(args.raw)
-    print(f"[FMT] 混合采集: {len(all_eps)} 条轨迹, "
-          f"{sum(len(e['images']) for e in all_eps)} 帧", flush=True)
+    print(
+        f"[FMT] 混合采集: {len(all_eps)} 条轨迹, "
+        f"{sum(len(e['images']) for e in all_eps)} 帧",
+        flush=True,
+    )
     if args.extra and args.extra.lower() != "none" and os.path.isfile(args.extra):
         extra, extra_attrs = read_episodes(args.extra)
         all_eps += extra
-        print(f"[FMT] 合并既有数据: +{len(extra)} 条轨迹 "
-              f"({sum(len(e['images']) for e in extra)} 帧)", flush=True)
+        print(
+            f"[FMT] 合并既有数据: +{len(extra)} 条轨迹 "
+            f"({sum(len(e['images']) for e in extra)} 帧)",
+            flush=True,
+        )
         # 动作空间口径以混合采集数据为准（两者一致）
 
     n = len(all_eps)
@@ -118,8 +142,11 @@ def main():
     write_split(os.path.join(args.out_dir, "test.h5"), test_eps, attrs, "test")
 
     total = sum(len(e["images"]) for e in all_eps)
-    print(f"[DONE] 共 {n} 条 / {total} 帧, 划分 {len(train_eps)}:{len(test_eps)} "
-          f"(train:test≈{1-args.test_ratio:.1f}:{args.test_ratio:.1f})", flush=True)
+    print(
+        f"[DONE] 共 {n} 条 / {total} 帧, 划分 {len(train_eps)}:{len(test_eps)} "
+        f"(train:test≈{1-args.test_ratio:.1f}:{args.test_ratio:.1f})",
+        flush=True,
+    )
 
 
 if __name__ == "__main__":

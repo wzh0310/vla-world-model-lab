@@ -59,21 +59,35 @@ from envs.push_cube_env import PushCubeEnv  # noqa: E402
 def parse_args():
     ap = argparse.ArgumentParser(description="OpenVLA 单样本推理 + MuJoCo 动作验证")
     ap.add_argument("--model-dir", default="/data/wzh/robot/models/openvla-7b")
-    ap.add_argument("--quant", choices=("int4", "none"), default="int4",
-                    help="int4=NF4 4bit（≤8GB）；none=bf16（约 15.5GB）")
+    ap.add_argument(
+        "--quant",
+        choices=("int4", "none"),
+        default="int4",
+        help="int4=NF4 4bit（≤8GB）；none=bf16（约 15.5GB）",
+    )
     ap.add_argument("--device", default="cuda:0")
-    ap.add_argument("--unnorm-key", default="bridge_orig",
-                    help="必须与模型 config.norm_stats 中的键一致")
-    ap.add_argument("--image", default=None,
-                    help="单帧图像路径；不传则直接从实时环境取一帧")
-    ap.add_argument("--state", default=None,
-                    help="与 --image 对应的环境初始状态 npz；不传则用新 reset 的状态")
+    ap.add_argument(
+        "--unnorm-key",
+        default="bridge_orig",
+        help="必须与模型 config.norm_stats 中的键一致",
+    )
+    ap.add_argument(
+        "--image", default=None, help="单帧图像路径；不传则直接从实时环境取一帧"
+    )
+    ap.add_argument(
+        "--state",
+        default=None,
+        help="与 --image 对应的环境初始状态 npz；不传则用新 reset 的状态",
+    )
     ap.add_argument("--instruction", default="push the cube to the red target")
     ap.add_argument("--scale", type=float, default=0.02, help="位置增量上限（米）")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default=None, help="结果 JSON 路径")
-    ap.add_argument("--no-env-step", action="store_true",
-                    help="只输出动作、不执行环境步进（纯推理验证）")
+    ap.add_argument(
+        "--no-env-step",
+        action="store_true",
+        help="只输出动作、不执行环境步进（纯推理验证）",
+    )
     return ap.parse_args()
 
 
@@ -97,22 +111,28 @@ def restore_state(env, state_path):
 
 def main():
     args = parse_args()
-    out_path = args.out or os.path.join(ROOT, "results", "vla_inference_single",
-                                        "inference_result.json")
+    out_path = args.out or os.path.join(
+        ROOT, "results", "vla_inference_single", "inference_result.json"
+    )
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
 
     # ---- 1) 加载模型（int4 默认，显存 ≤8GB） ----
     t_load = time.perf_counter()
     policy = OpenVLAPolicy(
-        model_dir=args.model_dir, quant=args.quant, device=args.device,
+        model_dir=args.model_dir,
+        quant=args.quant,
+        device=args.device,
         unnorm_key=args.unnorm_key,
     )
     load_s = time.perf_counter() - t_load
 
     # ---- 2) 准备单帧图像与环境 ----
     env = PushCubeEnv(
-        obs_mode="both", rgb_preset="demo", render_camera="global_cam",
-        render_mode="rgb_array", randomize_start=False,
+        obs_mode="both",
+        rgb_preset="demo",
+        render_camera="global_cam",
+        render_mode="rgb_array",
+        randomize_start=False,
     )
     obs, info = env.reset(seed=args.seed)
     state_shapes = restore_state(env, args.state)
@@ -131,7 +151,11 @@ def main():
             raise RuntimeError(
                 "实时观测不是有效 224x224 RGB 图像（shape=%s, max=%s）。"
                 "请先设置 MUJOCO_GL=egl 再运行，例如：MUJOCO_GL=egl python %s ..."
-                % (raw.shape, raw.max() if raw.size else None, os.path.basename(__file__))
+                % (
+                    raw.shape,
+                    raw.max() if raw.size else None,
+                    os.path.basename(__file__),
+                )
             )
         pil = Image.fromarray(raw)
         image_source = "live_env"
@@ -145,22 +169,29 @@ def main():
     xyz = mapped[:3]
     horiz = float(np.linalg.norm(xyz[:2]))
     toward = target_xy - cube_xy
-    cos = (float(np.dot(xyz[:2], toward) /
-                 (np.linalg.norm(xyz[:2]) * np.linalg.norm(toward) + 1e-12))
-           if horiz > 1e-9 and np.linalg.norm(toward) > 1e-9 else None)
+    cos = (
+        float(
+            np.dot(xyz[:2], toward)
+            / (np.linalg.norm(xyz[:2]) * np.linalg.norm(toward) + 1e-12)
+        )
+        if horiz > 1e-9 and np.linalg.norm(toward) > 1e-9
+        else None
+    )
     magnitude_ok = bool(
-        np.all(np.abs(xyz) <= args.scale + 1e-6) and
-        0.0 <= mapped[3] <= 1.0 and
-        horiz <= np.sqrt(2) * args.scale + 1e-6
+        np.all(np.abs(xyz) <= args.scale + 1e-6)
+        and 0.0 <= mapped[3] <= 1.0
+        and horiz <= np.sqrt(2) * args.scale + 1e-6
     )
     sanity = {
         "xyz_abs_max_m": round(float(np.max(np.abs(xyz))), 6),
         "horizontal_step_m": round(horiz, 6),
         "gripper": round(float(mapped[3]), 6),
         "toward_target_cos": None if cos is None else round(cos, 4),
-        "direction_label": ("接近目标" if cos is not None and cos > 0.1 else
-                            "远离目标" if cos is not None and cos < -0.1 else
-                            "横向为主/不可判定"),
+        "direction_label": (
+            "接近目标"
+            if cos is not None and cos > 0.1
+            else "远离目标" if cos is not None and cos < -0.1 else "横向为主/不可判定"
+        ),
         "within_action_space": magnitude_ok,
     }
 
@@ -179,16 +210,21 @@ def main():
             "dist_after": round(float(info2["cube_target_dist"]), 6),
             "dist_change": round(float(info2["cube_target_dist"]) - dist0, 6),
             "reward": round(float(reward), 6),
-            "terminated": bool(term), "truncated": bool(trunc),
+            "terminated": bool(term),
+            "truncated": bool(trunc),
         }
     env.close()
 
     result = {
         "config": {
-            "model_dir": args.model_dir, "quant": args.quant,
-            "unnorm_key": args.unnorm_key, "scale_m": args.scale,
-            "instruction": args.instruction, "prompt": rec["prompt"],
-            "device": args.device, "seed": args.seed,
+            "model_dir": args.model_dir,
+            "quant": args.quant,
+            "unnorm_key": args.unnorm_key,
+            "scale_m": args.scale,
+            "instruction": args.instruction,
+            "prompt": rec["prompt"],
+            "device": args.device,
+            "seed": args.seed,
         },
         "model": {
             "params_b": round(policy.n_params / 1e9, 3),
@@ -216,19 +252,40 @@ def main():
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False, indent=2)
 
-    print("[单样本] 模型:", args.model_dir, "量化:", args.quant,
-          "参数:", result["model"]["params_b"], "B",
-          "显存:", result["model"]["vram_reserved_gb"], "GB")
+    print(
+        "[单样本] 模型:",
+        args.model_dir,
+        "量化:",
+        args.quant,
+        "参数:",
+        result["model"]["params_b"],
+        "B",
+        "显存:",
+        result["model"]["vram_reserved_gb"],
+        "GB",
+    )
     print("[单样本] prompt:", rec["prompt"])
     print("[单样本] 原始7维:", np.round(rec["raw_7d"], 5).tolist())
     print("[单样本] 映射4维:", np.round(mapped, 5).tolist())
-    print("[单样本] 幅度合法:", magnitude_ok,
-          "方向:", sanity["direction_label"],
-          "余弦:", sanity["toward_target_cos"])
+    print(
+        "[单样本] 幅度合法:",
+        magnitude_ok,
+        "方向:",
+        sanity["direction_label"],
+        "余弦:",
+        sanity["toward_target_cos"],
+    )
     if step_result:
-        print("[单样本] EE位移:", step_result["ee_delta"],
-              "立方体位移:", step_result["cube_delta_xy"],
-              "目标距离:", step_result["dist_before"], "->", step_result["dist_after"])
+        print(
+            "[单样本] EE位移:",
+            step_result["ee_delta"],
+            "立方体位移:",
+            step_result["cube_delta_xy"],
+            "目标距离:",
+            step_result["dist_before"],
+            "->",
+            step_result["dist_after"],
+        )
     print("[单样本] 结果已保存:", out_path)
 
 

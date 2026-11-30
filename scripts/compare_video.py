@@ -17,6 +17,7 @@
   python scripts/compare_video.py --ckpt outputs/wm_mixtrain/checkpoints/wm_best.pt \
       --data outputs/data/wm_dataset/test.h5 --out-dir results/visualization
 """
+
 import argparse
 import json
 import math
@@ -31,6 +32,7 @@ from PIL import Image, ImageDraw, ImageFont
 from skimage.metrics import structural_similarity as ssim
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
@@ -43,8 +45,13 @@ KEY_STEPS = (5, 10, 20)
 
 def parse_args():
     ap = argparse.ArgumentParser(description="多步预测对比演示视频")
-    ap.add_argument("--ckpt", default=os.path.join(ROOT, "outputs/wm_mixtrain/checkpoints/wm_best.pt"))
-    ap.add_argument("--data", default=os.path.join(ROOT, "outputs/data/wm_dataset/test.h5"))
+    ap.add_argument(
+        "--ckpt",
+        default=os.path.join(ROOT, "outputs/wm_mixtrain/checkpoints/wm_best.pt"),
+    )
+    ap.add_argument(
+        "--data", default=os.path.join(ROOT, "outputs/data/wm_dataset/test.h5")
+    )
     ap.add_argument("--out-dir", default=os.path.join(ROOT, "results/visualization"))
     ap.add_argument("--trajs", default="traj_0002,traj_0007,traj_0011")
     ap.add_argument("--warmup", type=int, default=3)
@@ -56,14 +63,20 @@ def parse_args():
 
 def load_traj(hdf5_path, key, image_size, device):
     with h5py.File(hdf5_path, "r") as f:
-        low = torch.as_tensor(np.asarray(f.attrs["action_low"], np.float32), device=device)
-        high = torch.as_tensor(np.asarray(f.attrs["action_high"], np.float32), device=device)
+        low = torch.as_tensor(
+            np.asarray(f.attrs["action_low"], np.float32), device=device
+        )
+        high = torch.as_tensor(
+            np.asarray(f.attrs["action_high"], np.float32), device=device
+        )
         span = torch.where(high == low, torch.ones_like(high), high - low)
         images = f[key]["images"][:]
         actions = f[key]["actions"][:]
     raw = torch.from_numpy(images).permute(0, 3, 1, 2).float().to(device)
-    small = F.interpolate(raw, size=(image_size, image_size), mode="bilinear", align_corners=False)
-    imgs = (small / 127.5 - 1.0)                      # [-1,1]
+    small = F.interpolate(
+        raw, size=(image_size, image_size), mode="bilinear", align_corners=False
+    )
+    imgs = small / 127.5 - 1.0  # [-1,1]
     a = torch.as_tensor(actions, dtype=torch.float32, device=device)
     acts = ((a - low) / span * 2 - 1).clamp(-1, 1)
     return imgs, acts
@@ -107,10 +120,11 @@ def main():
             print(f"[VIZ] 跳过 {key}: 帧数不足 {imgs.shape[0]}<{need}", flush=True)
             continue
         with torch.no_grad():
-            out = wm.rollout_from_trajectory(imgs, acts, warmup_steps=args.warmup,
-                                             horizon=args.steps, sample=False)
-        preds = out["images"]                        # (steps,3,S,S)
-        reals = imgs[args.warmup:args.warmup + args.steps]
+            out = wm.rollout_from_trajectory(
+                imgs, acts, warmup_steps=args.warmup, horizon=args.steps, sample=False
+            )
+        preds = out["images"]  # (steps,3,S,S)
+        reals = imgs[args.warmup : args.warmup + args.steps]
         p_list, s_list = [], []
         for k in range(args.steps):
             p_list.append(psnr(preds[k], reals[k]))
@@ -122,19 +136,29 @@ def main():
             step_no = k + 1
             is_key = step_no in key_steps
             bg = (60, 44, 12) if is_key else (30, 30, 36)
-            canvas = Image.new("RGB", (panel * 2 + 14, panel + bar + (16 if is_key else 0)), bg)
+            canvas = Image.new(
+                "RGB", (panel * 2 + 14, panel + bar + (16 if is_key else 0)), bg
+            )
             d = ImageDraw.Draw(canvas)
             tag = "  << KEY" if is_key else ""
             d.text((6, 6), f"{key}  REAL  t={step_no:02d}", fill=(235, 235, 235))
-            d.text((panel + 20, 6),
-                   f"PRED t={step_no:02d}  PSNR={p_list[k]:.1f} SSIM={s_list[k]:.2f}{tag}",
-                   fill=(255, 214, 102) if is_key else (200, 200, 210))
+            d.text(
+                (panel + 20, 6),
+                f"PRED t={step_no:02d}  PSNR={p_list[k]:.1f} SSIM={s_list[k]:.2f}{tag}",
+                fill=(255, 214, 102) if is_key else (200, 200, 210),
+            )
             canvas.paste(to_pil(reals[k], panel), (0, bar))
             canvas.paste(to_pil(preds[k], panel), (panel + 14, bar))
             frames.append(canvas)
         gif_path = os.path.join(args.out_dir, f"compare_{key}.gif")
-        frames[0].save(gif_path, save_all=True, append_images=frames[1:],
-                       duration=280, loop=0, disposal=2)
+        frames[0].save(
+            gif_path,
+            save_all=True,
+            append_images=frames[1:],
+            duration=280,
+            loop=0,
+            disposal=2,
+        )
 
         # ---- 关键节点三联图：真实 | 预测 | 绝对误差热图 ----
         kp = [k - 1 for k in key_steps]
@@ -145,10 +169,14 @@ def main():
             err = (preds[k].float() - reals[k].float()).abs().mean(0).cpu().numpy()
             row = [reals[k], preds[k]]
             for c in range(2):
-                arr = row[c].detach().float().clamp(-1, 1).cpu().permute(1, 2, 0).numpy()
+                arr = (
+                    row[c].detach().float().clamp(-1, 1).cpu().permute(1, 2, 0).numpy()
+                )
                 axes[r, c].imshow((arr + 1) / 2)
-                axes[r, c].set_title(("REAL" if c == 0 else "PRED") +
-                                     f" @ step {k+1}\nPSNR={p_list[k]:.1f}  SSIM={s_list[k]:.3f}")
+                axes[r, c].set_title(
+                    ("REAL" if c == 0 else "PRED")
+                    + f" @ step {k+1}\nPSNR={p_list[k]:.1f}  SSIM={s_list[k]:.3f}"
+                )
                 axes[r, c].axis("off")
             im = axes[r, 2].imshow(err, cmap="magma", vmin=0, vmax=1)
             axes[r, 2].set_title(f"|ERR| @ step {k+1}\nmean={err.mean():.3f}")
@@ -163,29 +191,40 @@ def main():
         fig, ax1 = plt.subplots(figsize=(8, 4.5))
         xs = np.arange(1, args.steps + 1)
         ax1.plot(xs, p_list, color="#d62728", lw=2, marker="o", ms=3, label="PSNR (dB)")
-        ax1.set_xlabel("Open-loop step"); ax1.set_ylabel("PSNR (dB)", color="#d62728")
-        ax1.tick_params(axis="y", labelcolor="#d62728"); ax1.grid(alpha=0.3)
+        ax1.set_xlabel("Open-loop step")
+        ax1.set_ylabel("PSNR (dB)", color="#d62728")
+        ax1.tick_params(axis="y", labelcolor="#d62728")
+        ax1.grid(alpha=0.3)
         for k in key_steps:
             ax1.axvline(k, color="gray", ls="--", lw=0.8, alpha=0.6)
         ax2 = ax1.twinx()
         ax2.plot(xs, s_list, color="#1f77b4", lw=1.8, ls="--", label="SSIM")
-        ax2.set_ylabel("SSIM", color="#1f77b4"); ax2.tick_params(axis="y", labelcolor="#1f77b4")
+        ax2.set_ylabel("SSIM", color="#1f77b4")
+        ax2.tick_params(axis="y", labelcolor="#1f77b4")
         ax2.set_ylim(0, 1)
         ax1.set_title(f"{key}: prediction quality vs horizon")
         fig.tight_layout()
         dc_path = os.path.join(args.out_dir, f"decay_{key}.png")
-        fig.savefig(dc_path, dpi=130); plt.close(fig)
+        fig.savefig(dc_path, dpi=130)
+        plt.close(fig)
 
         summary[key] = {
             "psnr_by_step": [round(x, 3) for x in p_list],
             "ssim_by_step": [round(x, 4) for x in s_list],
-            "keypoints": {f"step{k}": {"psnr": round(p_list[k - 1], 3),
-                                       "ssim": round(s_list[k - 1], 4)} for k in key_steps},
+            "keypoints": {
+                f"step{k}": {
+                    "psnr": round(p_list[k - 1], 3),
+                    "ssim": round(s_list[k - 1], 4),
+                }
+                for k in key_steps
+            },
         }
         _brief = " ".join(f"{k}步={p_list[k - 1]:.1f}" for k in key_steps)
         print(f"[VIZ] {key} 完成: PSNR 1步={p_list[0]:.1f} {_brief} dB", flush=True)
 
-    with open(os.path.join(args.out_dir, "compare_summary.json"), "w", encoding="utf-8") as f:
+    with open(
+        os.path.join(args.out_dir, "compare_summary.json"), "w", encoding="utf-8"
+    ) as f:
         json.dump(summary, f, ensure_ascii=False, indent=2)
     print(f"[VIZ] 完成，产出目录: {args.out_dir}", flush=True)
 

@@ -4,6 +4,7 @@ import glob
 import os
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -14,17 +15,23 @@ OUT = "/data/wzh/robot/vla-world-model-lab/results/vla_dataset/lerobot_sample_gr
 
 
 def main():
-    files = sorted(glob.glob(os.path.join(ROOT, "train", "data", "chunk-*", "file-*.parquet")))
+    files = sorted(
+        glob.glob(os.path.join(ROOT, "train", "data", "chunk-*", "file-*.parquet"))
+    )
     df = pd.concat([pd.read_parquet(f) for f in files], ignore_index=True)
     # 取 4 个不同 episode 的首帧
     eps = sorted(df["episode_index"].unique())[:4]
     fig, axes = plt.subplots(1, 4, figsize=(14, 3.6))
     for ax, ep in zip(axes, eps):
         row = df[df["episode_index"] == ep].iloc[0]
-        img = row["observation.images.main"]  # parquet 存的是 dict {'bytes','path'} 或 array
+        img = row[
+            "observation.images.main"
+        ]  # parquet 存的是 dict {'bytes','path'} 或 array
         if isinstance(img, dict):
             import io
+
             from PIL import Image
+
             img = np.asarray(Image.open(io.BytesIO(img["bytes"])).convert("RGB"))
         else:
             arr = np.asarray(img)
@@ -35,7 +42,9 @@ def main():
         instr = str(row["observation.language_instruction"])
         ax.set_title(f"ep{ep} | {instr[:28]}", fontsize=8)
         ax.axis("off")
-    fig.suptitle("LeRobot parquet sampled frames - RGB / instruction alignment", fontsize=11)
+    fig.suptitle(
+        "LeRobot parquet sampled frames - RGB / instruction alignment", fontsize=11
+    )
     fig.tight_layout()
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     fig.savefig(OUT, dpi=130)

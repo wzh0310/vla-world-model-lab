@@ -15,6 +15,7 @@ PSNR/SSIM 衰减曲线，统一写入 ``results/visualization/``。
 关键场景静态截图另见 ``demos/screenshots/``；单步预测 GIF 可由
 ``trainer/make_prediction_gif.py`` 生成。
 """
+
 import os
 import sys
 
@@ -23,7 +24,6 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 from scripts.compare_video import main  # noqa: E402
-
 
 if __name__ == "__main__":
     main()

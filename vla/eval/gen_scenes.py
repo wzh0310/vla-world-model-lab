@@ -7,6 +7,7 @@
   * target_pos：起点固定，目标在默认值前后左右（x/y 各 ±5 cm）共 20 个场景。
 每类场景标注 kind / scene_id / cube_xy / target_xy，保证两算法读取逐字节一致。
 """
+
 import argparse
 import json
 from pathlib import Path
@@ -23,20 +24,26 @@ def make_scenes(seed=20261127, n_start=20, target_offset=0.05):
 
     # 指令泛化：固定默认场景，3 个重复场景（配合每条指令 3 回合）
     for i in range(3):
-        scenes.append({
-            "kind": "instruction", "scene_id": i,
-            "cube_xy": DEFAULT_CUBE.tolist(),
-            "target_xy": DEFAULT_TARGET.tolist(),
-        })
+        scenes.append(
+            {
+                "kind": "instruction",
+                "scene_id": i,
+                "cube_xy": DEFAULT_CUBE.tolist(),
+                "target_xy": DEFAULT_TARGET.tolist(),
+            }
+        )
 
     # 初始位置泛化：目标固定，起点 ±5 cm 随机 20 次
     for i in range(n_start):
         cube = DEFAULT_CUBE + rng.uniform(-0.05, 0.05, size=2)
-        scenes.append({
-            "kind": "start_pos", "scene_id": i,
-            "cube_xy": [round(float(v), 6) for v in cube],
-            "target_xy": DEFAULT_TARGET.tolist(),
-        })
+        scenes.append(
+            {
+                "kind": "start_pos",
+                "scene_id": i,
+                "cube_xy": [round(float(v), 6) for v in cube],
+                "target_xy": DEFAULT_TARGET.tolist(),
+            }
+        )
 
     # 目标位置泛化：起点固定，目标前后左右偏移共 20 场景
     # 四个方向各 5 个，在 ±5 cm 范围内带轻微抖动
@@ -52,12 +59,15 @@ def make_scenes(seed=20261127, n_start=20, target_offset=0.05):
             dist = rng.uniform(0.03, target_offset)
             off = d * dist + rng.uniform(-0.008, 0.008, size=2)
             target = DEFAULT_TARGET + off
-            scenes.append({
-                "kind": "target_pos", "scene_id": sid,
-                "direction": name,
-                "cube_xy": DEFAULT_CUBE.tolist(),
-                "target_xy": [round(float(v), 6) for v in target],
-            })
+            scenes.append(
+                {
+                    "kind": "target_pos",
+                    "scene_id": sid,
+                    "direction": name,
+                    "cube_xy": DEFAULT_CUBE.tolist(),
+                    "target_xy": [round(float(v), 6) for v in target],
+                }
+            )
             sid += 1
 
     payload = {
@@ -66,8 +76,10 @@ def make_scenes(seed=20261127, n_start=20, target_offset=0.05):
         "default_cube_xy": DEFAULT_CUBE.tolist(),
         "default_target_xy": DEFAULT_TARGET.tolist(),
         "ranges": {
-            "start_offset_m": 0.05, "target_offset_m": target_offset,
-            "n_start_scenes": n_start, "n_target_scenes": sid,
+            "start_offset_m": 0.05,
+            "target_offset_m": target_offset,
+            "n_start_scenes": n_start,
+            "n_target_scenes": sid,
             "success_radius_m": 0.03,
         },
         "scenes": scenes,

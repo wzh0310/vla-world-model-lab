@@ -18,6 +18,7 @@
       prior_params = MLP([h', lang])                 # 先验 p(z' | h', lang)
       z' = tanh(mu + eps*sigma)
 """
+
 from dataclasses import dataclass
 from typing import Dict, Optional, Tuple
 
@@ -28,20 +29,32 @@ import torch.nn.functional as F
 
 @dataclass
 class RSSMState:
+    """RSSM 隐状态容器：确定性 det 与随机 stoch 两部分。"""
+
     det: torch.Tensor
     stoch: torch.Tensor
 
     def features(self) -> torch.Tensor:
+        """拼接确定性与随机隐状态作为下游输入。
+
+        Returns:
+            torch.Tensor: 形状 (B, det_dim + stoch_dim) 的特征。"""
         return torch.cat([self.det, self.stoch], dim=-1)
 
 
 class RSSM(nn.Module):
     """DreamerV2 风格 RSSM：确定性 GRU + 对角高斯随机态 + 可选语言条件。"""
 
-    def __init__(self, stoch_dim: int = 64, det_dim: int = 200,
-                 action_dim: int = 4, hidden_dim: int = 256,
-                 embed_dim: Optional[int] = None, min_std: float = 0.1,
-                 lang_dim: int = 0):
+    def __init__(
+        self,
+        stoch_dim: int = 64,
+        det_dim: int = 200,
+        action_dim: int = 4,
+        hidden_dim: int = 256,
+        embed_dim: Optional[int] = None,
+        min_std: float = 0.1,
+        lang_dim: int = 0,
+    ):
         super().__init__()
         if min(stoch_dim, det_dim, action_dim, hidden_dim) < 1:
             raise ValueError("所有维度必须为正整数")
@@ -58,27 +71,45 @@ class RSSM(nn.Module):
         gru_in = self.stoch_dim + self.action_dim + self.lang_dim
         self.gru = nn.GRUCell(gru_in, self.det_dim)
         # 先验输入 = det + lang
-        self.prior = nn.Sequential(nn.Linear(self.det_dim + self.lang_dim, hidden_dim), nn.SiLU(),
-                                   nn.Linear(hidden_dim, 2 * self.stoch_dim))
+        self.prior = nn.Sequential(
+            nn.Linear(self.det_dim + self.lang_dim, hidden_dim),
+            nn.SiLU(),
+            nn.Linear(hidden_dim, 2 * self.stoch_dim),
+        )
         # 后验输入 = det + embed + lang
         self.posterior = nn.Sequential(
-            nn.Linear(self.det_dim + (embed_dim or 0) + self.lang_dim, hidden_dim), nn.SiLU(),
-            nn.Linear(hidden_dim, 2 * self.stoch_dim))
+            nn.Linear(self.det_dim + (embed_dim or 0) + self.lang_dim, hidden_dim),
+            nn.SiLU(),
+            nn.Linear(hidden_dim, 2 * self.stoch_dim),
+        )
         if embed_dim is not None:
             self._post_in = nn.Identity()
         else:
             self._post_in = None
 
     def _ensure_posterior_input(self, embed_dim: int):
-        if self._post_in is None or self.posterior[0].in_features != self.det_dim + embed_dim + self.lang_dim:
+        if (
+            self._post_in is None
+            or self.posterior[0].in_features != self.det_dim + embed_dim + self.lang_dim
+        ):
             hidden = self.prior[0].out_features
             self.posterior = nn.Sequential(
-                nn.Linear(self.det_dim + embed_dim + self.lang_dim, hidden), nn.SiLU(),
-                nn.Linear(hidden, 2 * self.stoch_dim)).to(self.prior[0].weight.device)
+                nn.Linear(self.det_dim + embed_dim + self.lang_dim, hidden),
+                nn.SiLU(),
+                nn.Linear(hidden, 2 * self.stoch_dim),
+            ).to(self.prior[0].weight.device)
             self._post_in = nn.Identity()
             self.embed_dim = embed_dim
 
     def initial_state(self, batch_size: int, device=None) -> "RSSMState":
+        """构造批次初始隐状态（零 det 与零 stoch）。
+
+        Args:
+            batch_size: 批次大小。
+            device: 张量所在设备。
+
+        Returns:
+            RSSMState: 初始隐状态。"""
         det = torch.zeros(batch_size, self.det_dim, device=device)
         stoch = torch.tanh(torch.zeros(batch_size, self.stoch_dim, device=device))
         return RSSMState(det=det, stoch=stoch)
@@ -100,30 +131,56 @@ class RSSM(nn.Module):
         if lang.shape[0] == 1 and batch > 1:
             lang = lang.expand(batch, -1)
         if lang.shape[0] != batch:
-            raise ValueError(f"语言条件 batch={lang.shape[0]} 与状态 batch={batch} 不一致")
+            raise ValueError(
+                f"语言条件 batch={lang.shape[0]} 与状态 batch={batch} 不一致"
+            )
         return lang.to(device)
 
-    def _transition(self, state: RSSMState, action: torch.Tensor,
-                    lang: Optional[torch.Tensor] = None) -> torch.Tensor:
+    def _transition(
+        self,
+        state: RSSMState,
+        action: torch.Tensor,
+        lang: Optional[torch.Tensor] = None,
+    ) -> torch.Tensor:
         if action.ndim == 1:
             action = action.unsqueeze(0)
         if action.shape[-1] != self.action_dim:
             raise ValueError(f"动作维度应为 {self.action_dim}，得到 {action.shape[-1]}")
         parts = [state.stoch, action]
         if self.lang_dim > 0 and lang is not None:
-            lang = self._check_lang(lang, action.shape[0], state.det.device, self.lang_dim)
+            lang = self._check_lang(
+                lang, action.shape[0], state.det.device, self.lang_dim
+            )
             if lang is not None:
                 parts.append(lang)
         x = torch.cat(parts, dim=-1)
         return self.gru(x, state.det)
 
-    def observe(self, state: RSSMState, action: torch.Tensor, embed: torch.Tensor,
-                lang: Optional[torch.Tensor] = None) -> Tuple[RSSMState, Dict[str, torch.Tensor]]:
+    def observe(
+        self,
+        state: RSSMState,
+        action: torch.Tensor,
+        embed: torch.Tensor,
+        lang: Optional[torch.Tensor] = None,
+    ) -> Tuple[RSSMState, Dict[str, torch.Tensor]]:
+        """用观测 embed 与动作后验更新隐状态，同时产生先验与 KL 项。
+
+        Args:
+            state: 上一步隐状态。
+            action: 单步动作 (B, action_dim)。
+            embed: 单步观测编码 (B, embed_dim)。
+            lang: 可选语言条件向量 (B, lang_dim)。
+
+        Returns:
+            tuple: (new_state, posterior, prior, kl, features)。"""
         if embed.ndim == 1:
             embed = embed.unsqueeze(0)
         if self.embed_dim is None or self._post_in is None:
             self._ensure_posterior_input(embed.shape[-1])
-        elif self.posterior[0].in_features != self.det_dim + embed.shape[-1] + self.lang_dim:
+        elif (
+            self.posterior[0].in_features
+            != self.det_dim + embed.shape[-1] + self.lang_dim
+        ):
             self._ensure_posterior_input(embed.shape[-1])
         det = self._transition(state, action, lang)
         B = det.shape[0]
@@ -131,18 +188,33 @@ class RSSM(nn.Module):
 
         prior_in = det if lang is None else torch.cat([det, lang], dim=-1)
         prior_mu, prior_logvar = self.prior(prior_in).chunk(2, dim=-1)
-        post_in = (torch.cat([det, embed], dim=-1) if lang is None
-                   else torch.cat([det, embed, lang], dim=-1))
+        post_in = (
+            torch.cat([det, embed], dim=-1)
+            if lang is None
+            else torch.cat([det, embed, lang], dim=-1)
+        )
         post_mu, post_logvar = self.posterior(post_in).chunk(2, dim=-1)
         stoch = self._sample(post_mu, post_logvar, self.min_std)
         new_state = RSSMState(det=det, stoch=stoch)
-        info = {"prior_mu": prior_mu, "prior_logvar": prior_logvar,
-                "post_mu": post_mu, "post_logvar": post_logvar}
+        info = {
+            "prior_mu": prior_mu,
+            "prior_logvar": prior_logvar,
+            "post_mu": post_mu,
+            "post_logvar": post_logvar,
+        }
         return new_state, info
 
-    def imagine_step(self, state: RSSMState, action: torch.Tensor,
-                     lang: Optional[torch.Tensor] = None,
-                     sample: bool = True) -> Tuple[RSSMState, Dict[str, torch.Tensor]]:
+    def imagine_step(
+        self,
+        state: RSSMState,
+        action: torch.Tensor,
+        lang: Optional[torch.Tensor] = None,
+        sample: bool = True,
+    ) -> Tuple[RSSMState, Dict[str, torch.Tensor]]:
+        """在给定动作下进行一步先验转移，不依赖观测。
+
+        Returns:
+            tuple: (new_state, prior, features)。"""
         det = self._transition(state, action, lang)
         B = det.shape[0]
         lang = self._check_lang(lang, B, det.device, self.lang_dim)
@@ -152,20 +224,40 @@ class RSSM(nn.Module):
             stoch = self._sample(prior_mu, prior_logvar, self.min_std)
         else:
             stoch = torch.tanh(prior_mu)
-        return RSSMState(det=det, stoch=stoch), {"prior_mu": prior_mu, "prior_logvar": prior_logvar}
+        return RSSMState(det=det, stoch=stoch), {
+            "prior_mu": prior_mu,
+            "prior_logvar": prior_logvar,
+        }
 
-    def imagine_rollout(self, initial_state: RSSMState, actions: torch.Tensor,
-                        lang: Optional[torch.Tensor] = None,
-                        sample: bool = True) -> Tuple[list, list]:
+    def imagine_rollout(
+        self,
+        initial_state: RSSMState,
+        actions: torch.Tensor,
+        lang: Optional[torch.Tensor] = None,
+        sample: bool = True,
+    ) -> Tuple[list, list]:
+        """沿动作序列展开多步想象轨迹。
+
+        Args:
+            initial_state: 起始隐状态。
+            actions: 动作序列，形状 (B, T, action_dim)。
+            lang: 可选语言条件向量。
+            sample: 是否从分布采样随机隐状态。
+
+        Returns:
+            tuple: (states, infos)，长度均为 T 的隐状态列表与先验信息列表。"""
         if not isinstance(actions, torch.Tensor):
-            actions = torch.as_tensor(actions, dtype=torch.float32,
-                                      device=initial_state.det.device)
+            actions = torch.as_tensor(
+                actions, dtype=torch.float32, device=initial_state.det.device
+            )
         if actions.ndim == 1:
             actions = actions.reshape(1, 1, -1)
         elif actions.ndim == 2:
             actions = actions.unsqueeze(0)
         if actions.shape[-1] != self.action_dim:
-            raise ValueError(f"动作维度应为 {self.action_dim}，得到 {actions.shape[-1]}")
+            raise ValueError(
+                f"动作维度应为 {self.action_dim}，得到 {actions.shape[-1]}"
+            )
         B = initial_state.det.shape[0]
         if actions.shape[0] == 1 and B > 1:
             actions = actions.expand(B, -1, -1)
@@ -180,9 +272,11 @@ class RSSM(nn.Module):
         return states, infos
 
     def get_feature(self, state: RSSMState) -> torch.Tensor:
+        """从隐状态提取供奖励/价值头与解码器使用的特征。"""
         return state.features()
 
     def decode_rollout(self, states: list, decoder: nn.Module) -> torch.Tensor:
+        """把想象轨迹的隐状态特征送入解码器得到重建帧。"""
         if len(states) == 0:
             raise ValueError("states 不能为空")
         feats = torch.stack([self.get_feature(s) for s in states], dim=0)
@@ -193,6 +287,10 @@ class RSSM(nn.Module):
         return out.reshape(N, B, *out.shape[-3:])
 
     def count_parameters(self) -> int:
+        """统计模块可训练参数量。
+
+        Returns:
+            int: 参数个数。"""
         return sum(p.numel() for p in self.parameters() if p.requires_grad)
 
 
@@ -208,7 +306,9 @@ if __name__ == "__main__":
     assert len(states) == 10
     print(f"RSSM_NO_LANG_OK feat={tuple(rssm.get_feature(s1).shape)}")
     # 有语言条件
-    rssm2 = RSSM(stoch_dim=64, det_dim=200, action_dim=ACT, embed_dim=EMBED, lang_dim=32)
+    rssm2 = RSSM(
+        stoch_dim=64, det_dim=200, action_dim=ACT, embed_dim=EMBED, lang_dim=32
+    )
     s = rssm2.initial_state(B)
     lang = torch.randn(B, 32)
     s1, info = rssm2.observe(s, torch.randn(B, ACT), torch.randn(B, EMBED), lang=lang)
@@ -217,6 +317,13 @@ if __name__ == "__main__":
     assert len(states) == 10
     # 不同语言 -> 不同预测
     lang_b = torch.randn(B, 32)
-    states_b, _ = rssm2.imagine_rollout(s1, torch.randn(B, 10, ACT), lang=lang_b, sample=False)
-    diff = torch.stack([x.stoch for x in states]).mean() - torch.stack([x.stoch for x in states_b]).mean()
-    print(f"RSSM_LANG_OK feat={tuple(rssm2.get_feature(s1).shape)} 双指令差异={float(diff):.5f}")
+    states_b, _ = rssm2.imagine_rollout(
+        s1, torch.randn(B, 10, ACT), lang=lang_b, sample=False
+    )
+    diff = (
+        torch.stack([x.stoch for x in states]).mean()
+        - torch.stack([x.stoch for x in states_b]).mean()
+    )
+    print(
+        f"RSSM_LANG_OK feat={tuple(rssm2.get_feature(s1).shape)} 双指令差异={float(diff):.5f}"
+    )
