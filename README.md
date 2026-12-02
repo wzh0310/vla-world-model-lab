@@ -271,6 +271,25 @@ Python 源码用 `black`（行宽 88）格式化，`isort` 用 black profile（�
 
 ---
 
+### 6.1 技术链路（四仓闭环）
+
+> **数据集跨仓兼容**：[`docs/跨仓数据集格式兼容说明.md`](docs/跨仓数据集格式兼容说明.md) —— 本仓采集脚本按文件路径复用上游 `collect_demos.py`，字段与 LeRobot 口径逐项对应。
+
+四仓围绕**同一主线：面向桌面操作的具身智能算法研究**。以 MuJoCo `PushCube-v0`（Panda 推立方体到红色目标圆盘）为统一任务载体，纯仿真算法验证，不涉及底层控制或实机部署。统一技术链路如下（点击仓库名跳转）：
+
+```
+mujoco-studio-lab（环境与数据） → embodied-policy-zoo（策略学习） → vla-world-model-lab（世界模型 / VLA） → embodied-portfolio（汇总展示）
+```
+
+| 环节 | 仓库 | 在本链路中的职责 |
+|---|---|---|
+| ① 环境与数据 | [mujoco-studio-lab](https://github.com/wzh0310/mujoco-studio-lab) | MJCF 场景、`PushCube-v0` Gym/LeRobot 环境、专家轨迹采集、224×224 观测与奖励定义 |
+| ② 策略学习 | [embodied-policy-zoo](https://github.com/wzh0310/embodied-policy-zoo) | 消费 ① 的环境与数据，统一实现 BC / ACT / PPO / IQL / DT，做评估、消融与泛化基准 |
+| ③ 世界模型 / VLA | [vla-world-model-lab](https://github.com/wzh0310/vla-world-model-lab) | 复用 ① 的轨迹与 ② 的对比口径，做 RSSM 动力学、想象策略、语言条件化与 OpenVLA LoRA 微调 |
+| ④ 汇总展示 | [embodied-portfolio](https://github.com/wzh0310/embodied-portfolio) | 汇总前三仓的结果、图表与演示，作为 GitHub Pages 主页 / 博客 / 面试素材入口 |
+
+**统一术语口径**（四仓一致，避免同概念异名）：任务统一称 `PushCube`（推立方体到红色目标区）；Gym 环境 ID 统一为 `PushCube-v0`，LeRobot 命名空间为 `gym_push_cube/PushCube-v0`；观测为 `image` 224×224×3 uint8 与 `state` 13 维；动作为 `[dx,dy,dz,gripper]` 4 维末端增量；成功判据统一为立方体中心距目标 **< 0.03 m**；环境依赖分别用 `mujoco`（采集）、`lerobot`（策略）、`vla`（世界模型 / VLA）三个 conda 环境，兄弟仓库路径统一由 `STUDIO_LAB_ROOT` 推导。
+
 ## 7. 📝 参考文献 / 致谢
 
 - Hafner et al., *DreamerV2: Mastering Atari with Discrete World Models* — RSSM 与想象策略参考架构（[arXiv:2010.02193](https://arxiv.org/abs/2010.02193)）。
