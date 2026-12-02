@@ -123,7 +123,9 @@ python train.py --set training.max_steps=200
 **世界模型主线**（GPU 约 15 分钟）
 
 ```bash
-cd /data/wzh/robot/vla-world-model-lab
+# 在仓库根目录执行；按本机 conda 路径设置解释器
+VLA=/opt/miniconda3/envs/vla/bin/python
+MUJOCO=/opt/miniconda3/envs/mujoco/bin/python
 $VLA trainer/train_ae.py --config configs/world_model.yaml --max-steps 1000
 $VLA scripts/train_world_model.py --config configs/default.yaml --output-dir outputs/wm
 $VLA scripts/eval_world_model.py --ckpt outputs/wm/checkpoints/wm_step004000.pt \
@@ -154,6 +156,8 @@ $VLA vla_finetune/eval.py --suite generalization && $VLA vla_finetune/eval.py --
 ```
 
 > **口径约定**：动作固定扩维 `[dx,dy,dz,g] → [dx,dy,dz,0,0,0,g]`，统计量注册为项目专属 key `pushcube_vla`（禁止沿用底座 `bridge_orig`）；闭环成功判据统一为方块中心距目标 < 0.03 m。权重不入库，按上述命令从零训练或用 `--ckpt` 显式指定。
+
+> **资源提示**：权重与数据集均不在仓库内；`--smoke` 会加载 7B 权重并触发编译，耗时较长且占显存，首次验收建议先跑 `--dry-run` 与 `pytest`，再决定是否执行冒烟。
 
 ### 4.4 代码质量与测试
 
